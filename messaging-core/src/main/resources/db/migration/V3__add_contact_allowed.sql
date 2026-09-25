@@ -1,0 +1,1 @@
+ALTER TABLE contacts ADD COLUMN allowed BOOLEAN NOT NULL DEFAULT false;
