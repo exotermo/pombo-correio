@@ -1,0 +1,24 @@
+name: messager-dashboard
+
+services:
+  dashboard:
+    build:
+      context: .
+      args:
+        VITE_MESSAGING_CORE_URL: ${VITE_MESSAGING_CORE_URL:-http://127.0.0.1:8090}
+        VERSION: ${DASHBOARD_VERSION:-dev}
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-5175}:8080"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz | grep -q ok"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
