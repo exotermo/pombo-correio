@@ -1,0 +1,132 @@
+server:
+  port: 8090
+  # 'native' only behind a trusted reverse proxy that overwrites X-Forwarded-For; otherwise clients could spoof their IP.
+  forward-headers-strategy: ${MESSAGING_FORWARD_HEADERS_STRATEGY:none}
+spring:
+  application:
+    name: messaging-core
+  mail:
+    host: ${MESSAGING_SMTP_HOST:}
+    port: ${MESSAGING_SMTP_PORT:587}
+    username: ${MESSAGING_SMTP_USER:}
+    password: ${MESSAGING_SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${MESSAGING_SMTP_AUTH:true}
+      mail.smtp.starttls.enable: ${MESSAGING_SMTP_STARTTLS:true}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    table: messaging_flyway_schema_history
+    schemas: messaging_core
+  datasource:
+    url: ${MESSAGING_DB_URL:}
+    username: ${MESSAGING_DB_USER:}
+    password: ${MESSAGING_DB_PASSWORD:}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db,workers,migrations
+  health:
+    mail:
+      # SMTP is optional (WhatsApp-only deployments); an unreachable mail server must not mark the API unready.
+      enabled: false
+  metrics:
+    tags:
+      service: messaging-core
+  tracing:
+    # Spans are created (trace_id shows up in logs) but only exported when a sampling rate and endpoint are set.
+    sampling:
+      probability: ${MESSAGING_TRACING_SAMPLING:0.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+logging:
+  structured:
+    format:
+      console: ${MESSAGING_LOG_FORMAT:logstash}
+    json:
+      rename:
+        "[@timestamp]": timestamp
+        traceId: trace_id
+        spanId: span_id
+      add:
+        service: messaging-core
+messaging:
+  metrics:
+    token: ${MESSAGING_METRICS_TOKEN:}
+  webhooks:
+    connect-timeout-ms: ${MESSAGING_WEBHOOK_CONNECT_TIMEOUT_MS:5000}
+    request-timeout-ms: ${MESSAGING_WEBHOOK_REQUEST_TIMEOUT_MS:10000}
+    retry-base-seconds: ${MESSAGING_WEBHOOK_RETRY_BASE_SECONDS:30}
+    retry-factor: ${MESSAGING_WEBHOOK_RETRY_FACTOR:4}
+    retry-cap-seconds: ${MESSAGING_WEBHOOK_RETRY_CAP_SECONDS:21600}
+    max-attempts: ${MESSAGING_WEBHOOK_MAX_ATTEMPTS:6}
+    pause-after-failures: ${MESSAGING_WEBHOOK_PAUSE_AFTER_FAILURES:10}
+    require-https: ${MESSAGING_WEBHOOK_REQUIRE_HTTPS:false}
+    # Public SaaS: refuse loopback/private/CGNAT destinations (SSRF into your own network). Hosts listed in allowed-hosts stay reachable.
+    block-private-networks: ${MESSAGING_WEBHOOK_BLOCK_PRIVATE_NETWORKS:false}
+    allowed-hosts: ${MESSAGING_WEBHOOK_ALLOWED_HOSTS:}
+  dashboard-auth:
+    mfa-key: ${MESSAGING_DASHBOARD_MFA_KEY:}
+    public-url: ${MESSAGING_DASHBOARD_PUBLIC_URL:http://127.0.0.1:5175}
+    mail-from: ${MESSAGING_DASHBOARD_MAIL_FROM:}
+    secure-cookie: ${MESSAGING_DASHBOARD_SECURE_COOKIE:false}
+  channel-credentials:
+    key: ${MESSAGING_CHANNEL_CREDENTIAL_KEY:}
+  telegram:
+    api-base-url: ${MESSAGING_TELEGRAM_API_BASE_URL:https://api.telegram.org}
+    poll-interval-ms: ${MESSAGING_TELEGRAM_POLL_INTERVAL_MS:3000}
+  discord:
+    reconnect-interval-ms: ${MESSAGING_DISCORD_RECONNECT_INTERVAL_MS:30000}
+  email:
+    poll-interval-ms: ${MESSAGING_EMAIL_POLL_INTERVAL_MS:10000}
+    allow-plaintext: ${MESSAGING_EMAIL_ALLOW_PLAINTEXT:false}
+    allowed-hosts: ${MESSAGING_EMAIL_ALLOWED_HOSTS:}
+  sms:
+    api-base-url: ${MESSAGING_SMS_API_BASE_URL:https://api.twilio.com}
+    public-base-url: ${MESSAGING_SMS_PUBLIC_BASE_URL:}
+    outbound-per-hour: ${MESSAGING_SMS_OUTBOUND_PER_HOUR:100}
+  printers:
+    allowed-hosts: ${MESSAGING_PRINTER_ALLOWED_HOSTS:}
+  jwt:
+    secret: ${MESSAGING_JWT_SECRET:}
+    issuer: ${MESSAGING_JWT_ISSUER:messaging-core}
+    audience: ${MESSAGING_JWT_AUDIENCE:messaging-core}
+  admin:
+    token: ${MESSAGING_ADMIN_TOKEN:}
+  whatsapp:
+    sidecar:
+      base-url: ${MESSAGING_WHATSAPP_SIDECAR_BASE_URL:}
+    internal-token: ${MESSAGING_WHATSAPP_INTERNAL_TOKEN:}
+  rate-limit:
+    enabled: ${MESSAGING_RATE_LIMIT_ENABLED:true}
+    redis-url: ${MESSAGING_REDIS_URL:}
+    window-seconds: ${MESSAGING_RATE_LIMIT_WINDOW_SECONDS:60}
+    retry-after-seconds: ${MESSAGING_RATE_LIMIT_RETRY_AFTER_SECONDS:30}
+    ip-per-minute: ${MESSAGING_RATE_LIMIT_IP_PER_MINUTE:300}
+    tenant-per-minute: ${MESSAGING_RATE_LIMIT_TENANT_PER_MINUTE:1200}
+    integration-per-minute: ${MESSAGING_RATE_LIMIT_INTEGRATION_PER_MINUTE:600}
+    oauth-token-per-minute: ${MESSAGING_RATE_LIMIT_OAUTH_TOKEN_PER_MINUTE:30}
+    login-per-minute: ${MESSAGING_RATE_LIMIT_LOGIN_PER_MINUTE:10}
+    password-reset-per-minute: ${MESSAGING_RATE_LIMIT_PASSWORD_RESET_PER_MINUTE:5}
+    invite-per-minute: ${MESSAGING_RATE_LIMIT_INVITE_PER_MINUTE:10}
+    admin-per-minute: ${MESSAGING_RATE_LIMIT_ADMIN_PER_MINUTE:10}
+    integration-admin-per-minute: ${MESSAGING_RATE_LIMIT_INTEGRATION_ADMIN_PER_MINUTE:10}
+    callbacks-per-minute: ${MESSAGING_RATE_LIMIT_CALLBACKS_PER_MINUTE:30}
+    messages-per-minute: ${MESSAGING_RATE_LIMIT_MESSAGES_PER_MINUTE:120}
+    heartbeat-per-minute: ${MESSAGING_RATE_LIMIT_HEARTBEAT_PER_MINUTE:30}
+    channel-per-minute: ${MESSAGING_RATE_LIMIT_CHANNEL_PER_MINUTE:120}
+    outbound-per-minute: ${MESSAGING_OUTBOUND_RATE_LIMIT_PER_MINUTE:20}
