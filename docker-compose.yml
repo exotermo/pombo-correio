@@ -1,0 +1,167 @@
+# Pinned so renaming/moving this directory never changes the volume names (whatsapp_sessions
+# holds the live WhatsApp session — a new project name would silently create an empty one).
+name: messager-interface
+
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
+    environment:
+      POSTGRES_DB: messaging
+      POSTGRES_USER: messaging
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - messaging_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U messaging -d messaging"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine@sha256:e7723ff73d963f5cc6d9c4643ea3d989527a402a319239054e9472a7fb9219a2
+    # Only holds ephemeral rate-limit counters: no persistence, bounded memory, keys expire on their own.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-ttl"]
+    networks:
+      - messaging_internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Local SMTP catcher for dev/testing the dashboard human-auth flow (activation link, password
+  # reset) without real email credentials — captures everything sent to it, nothing leaves the
+  # host. Point real SMTP env vars (MESSAGING_SMTP_*) at a real provider for production; this
+  # container is not meant to run there.
+  mailpit:
+    image: axllent/mailpit:v1.31.2@sha256:74d609a42ec279aa63c6b4622a6fa9b5408d1ad5b1d76a1c4be40a265ce0863d
+    networks:
+      # messaging_internal so messaging-core can reach it by SMTP; messaging_publish too, since
+      # messaging_internal is marked internal:true (no gateway route out) and a container
+      # exclusively on it can't have its ports actually published to the host.
+      - messaging_internal
+      - messaging_publish
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+    restart: unless-stopped
+
+  whatsapp-sidecar:
+    build:
+      context: ./whatsapp-sidecar
+    environment:
+      PORT: "8091"
+      CORE_INTERNAL_BASE_URL: http://messaging-core:8090
+      SIDECAR_INTERNAL_TOKEN: ${SIDECAR_INTERNAL_TOKEN:?set SIDECAR_INTERNAL_TOKEN in .env}
+    volumes:
+      - whatsapp_sessions:/app/sessions
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - messaging_internal
+      - messaging_egress
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8091/health | grep -q 'UP'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  messaging-core:
+    build:
+      context: ./messaging-core
+    environment:
+      MESSAGING_DB_URL: jdbc:postgresql://postgres:5432/messaging?currentSchema=messaging_core
+      MESSAGING_DB_USER: messaging
+      MESSAGING_DB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      MESSAGING_JWT_SECRET: ${MESSAGING_JWT_SECRET:?set MESSAGING_JWT_SECRET in .env}
+      MESSAGING_ADMIN_TOKEN: ${MESSAGING_ADMIN_TOKEN:?set MESSAGING_ADMIN_TOKEN in .env}
+      MESSAGING_CHANNEL_CREDENTIAL_KEY: ${MESSAGING_CHANNEL_CREDENTIAL_KEY:-}
+      MESSAGING_SMS_PUBLIC_BASE_URL: ${MESSAGING_SMS_PUBLIC_BASE_URL:-}
+      MESSAGING_SMS_OUTBOUND_PER_HOUR: ${MESSAGING_SMS_OUTBOUND_PER_HOUR:-100}
+      MESSAGING_EMAIL_ALLOW_PLAINTEXT: ${MESSAGING_EMAIL_ALLOW_PLAINTEXT:-false}
+      MESSAGING_EMAIL_ALLOWED_HOSTS: ${MESSAGING_EMAIL_ALLOWED_HOSTS:-}
+      MESSAGING_PRINTER_ALLOWED_HOSTS: ${MESSAGING_PRINTER_ALLOWED_HOSTS:-}
+      MESSAGING_DASHBOARD_MFA_KEY: ${MESSAGING_DASHBOARD_MFA_KEY:-}
+      MESSAGING_DASHBOARD_PUBLIC_URL: ${MESSAGING_DASHBOARD_PUBLIC_URL:-http://127.0.0.1:5175}
+      MESSAGING_DASHBOARD_MAIL_FROM: ${MESSAGING_DASHBOARD_MAIL_FROM:-}
+      MESSAGING_DASHBOARD_SECURE_COOKIE: ${MESSAGING_DASHBOARD_SECURE_COOKIE:-false}
+      MESSAGING_SMTP_HOST: ${MESSAGING_SMTP_HOST:-}
+      MESSAGING_SMTP_PORT: ${MESSAGING_SMTP_PORT:-587}
+      MESSAGING_SMTP_USER: ${MESSAGING_SMTP_USER:-}
+      MESSAGING_SMTP_PASSWORD: ${MESSAGING_SMTP_PASSWORD:-}
+      MESSAGING_SMTP_AUTH: ${MESSAGING_SMTP_AUTH:-true}
+      MESSAGING_SMTP_STARTTLS: ${MESSAGING_SMTP_STARTTLS:-true}
+      # Shared rate limiting / multi-instance safe. Blank = per-instance memory (development only).
+      MESSAGING_REDIS_URL: ${MESSAGING_REDIS_URL:-redis://redis:6379}
+      # /actuator/prometheus is disabled (404) until a scrape token is set; keep it secret and scrape with `Authorization: Bearer`.
+      MESSAGING_METRICS_TOKEN: ${MESSAGING_METRICS_TOKEN:-}
+      MESSAGING_LOG_FORMAT: ${MESSAGING_LOG_FORMAT:-logstash}
+      MESSAGING_TRACING_SAMPLING: ${MESSAGING_TRACING_SAMPLING:-0.0}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://localhost:4318/v1/traces}
+      # Exact browser origins allowed to call the API (the dashboard). Comma-separated; never '*' (credentials are used).
+      MESSAGING_CORS_ALLOWED_ORIGINS: ${MESSAGING_CORS_ALLOWED_ORIGINS:-http://127.0.0.1:5175,http://localhost:5175,http://127.0.0.1:5173,http://localhost:5173}
+      MESSAGING_FORWARD_HEADERS_STRATEGY: ${MESSAGING_FORWARD_HEADERS_STRATEGY:-none}
+      MESSAGING_WEBHOOK_REQUIRE_HTTPS: ${MESSAGING_WEBHOOK_REQUIRE_HTTPS:-false}
+      MESSAGING_WEBHOOK_BLOCK_PRIVATE_NETWORKS: ${MESSAGING_WEBHOOK_BLOCK_PRIVATE_NETWORKS:-false}
+      MESSAGING_WEBHOOK_ALLOWED_HOSTS: ${MESSAGING_WEBHOOK_ALLOWED_HOSTS:-}
+      MESSAGING_WEBHOOK_MAX_ATTEMPTS: ${MESSAGING_WEBHOOK_MAX_ATTEMPTS:-6}
+      MESSAGING_WEBHOOK_PAUSE_AFTER_FAILURES: ${MESSAGING_WEBHOOK_PAUSE_AFTER_FAILURES:-10}
+      MESSAGING_RATE_LIMIT_ENABLED: ${MESSAGING_RATE_LIMIT_ENABLED:-true}
+      MESSAGING_RATE_LIMIT_IP_PER_MINUTE: ${MESSAGING_RATE_LIMIT_IP_PER_MINUTE:-300}
+      MESSAGING_RATE_LIMIT_TENANT_PER_MINUTE: ${MESSAGING_RATE_LIMIT_TENANT_PER_MINUTE:-1200}
+      MESSAGING_RATE_LIMIT_OAUTH_TOKEN_PER_MINUTE: ${MESSAGING_RATE_LIMIT_OAUTH_TOKEN_PER_MINUTE:-30}
+      MESSAGING_RATE_LIMIT_LOGIN_PER_MINUTE: ${MESSAGING_RATE_LIMIT_LOGIN_PER_MINUTE:-10}
+      MESSAGING_RATE_LIMIT_MESSAGES_PER_MINUTE: ${MESSAGING_RATE_LIMIT_MESSAGES_PER_MINUTE:-120}
+      MESSAGING_WHATSAPP_SIDECAR_BASE_URL: http://whatsapp-sidecar:8091
+      MESSAGING_WHATSAPP_INTERNAL_TOKEN: ${SIDECAR_INTERNAL_TOKEN:?set SIDECAR_INTERNAL_TOKEN in .env}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      whatsapp-sidecar:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${MESSAGING_CORE_PORT:-8090}:8090"
+    networks:
+      messaging_internal:
+      messaging_publish:
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8090/actuator/health/readiness | grep -q 'UP'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+networks:
+  messaging_internal:
+    internal: true
+  messaging_publish:
+  # Only whatsapp-sidecar gets this — it needs to reach WhatsApp's servers directly (Baileys
+  # is a WebSocket client, not something you can proxy through messaging-core). Same isolation
+  # reasoning as the Hermes repo's hermes_egress (ADR-008 there): egress is opt-in per service,
+  # never ambient.
+  messaging_egress:
+  # No network here is specific to any consumer of this service. A consumer that must reach
+  # messaging-core by container name attaches it with its own Compose override file
+  # (docker compose -f docker-compose.yml -f <consumer-override>.yaml up -d).
+
+volumes:
+  postgres_data:
+  whatsapp_sessions:
