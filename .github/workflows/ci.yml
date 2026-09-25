@@ -1,0 +1,191 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JAVA_VERSION: "21"
+
+jobs:
+  backend:
+    name: Java tests + Testcontainers (real Postgres/Redis)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "${{ env.JAVA_VERSION }}", cache: maven }
+      # verify = unit tests (surefire) + integration tests (failsafe, Testcontainers) + migration checksum test + OpenAPI contract test
+      - run: mvn -B verify
+        working-directory: messaging-core
+      - name: OpenAPI validation
+        run: npx --yes @redocly/cli@1 lint messaging-core/target/openapi.json --skip-rule=no-empty-servers --skip-rule=security-defined --skip-rule=operation-4xx-response
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-reports
+          path: |
+            messaging-core/target/surefire-reports
+            messaging-core/target/failsafe-reports
+            messaging-core/target/openapi.json
+
+  migrations:
+    name: Migration validation (append-only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: ./scripts/validate-migrations.sh "origin/${{ github.base_ref || 'main' }}"
+
+  sidecar:
+    name: WhatsApp sidecar (lint/build/test)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: whatsapp-sidecar } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20", cache: npm, cache-dependency-path: whatsapp-sidecar/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+
+  sast:
+    name: SAST (CodeQL) + secret scan
+    runs-on: ubuntu-latest
+    permissions: { contents: read, security-events: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "${{ env.JAVA_VERSION }}", cache: maven }
+      - uses: github/codeql-action/init@v3
+        with: { languages: "java-kotlin,javascript-typescript", queries: security-extended }
+      - run: mvn -B -DskipTests package
+        working-directory: messaging-core
+      - uses: github/codeql-action/analyze@v3
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+
+  dependency-scan:
+    name: Dependency scanning
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trivy (Maven + npm lockfiles)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-dirs: messaging-core/target,whatsapp-sidecar/node_modules
+
+  docker:
+    name: Images (build, healthcheck/non-root, container scan, SBOM)
+    runs-on: ubuntu-latest
+    needs: [backend, sidecar]
+    strategy:
+      matrix:
+        image: [messaging-core, whatsapp-sidecar]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build ${{ matrix.image }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.image }}
+          load: true
+          tags: messager/${{ matrix.image }}:ci
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            REVISION=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Image policy (non-root user, HEALTHCHECK, digest-pinned bases)
+        run: |
+          user="$(docker image inspect messager/${{ matrix.image }}:ci --format '{{.Config.User}}')"
+          [ -n "$user" ] && [ "$user" != "root" ] && [ "$user" != "0" ] || { echo "image must run as non-root (got '$user')"; exit 1; }
+          docker image inspect messager/${{ matrix.image }}:ci --format '{{json .Config.Healthcheck}}' | grep -q Test || { echo "image has no HEALTHCHECK"; exit 1; }
+          ! grep -E '^FROM ' ${{ matrix.image }}/Dockerfile | grep -v '@sha256:' | grep -vi ' AS build$' || true
+          if grep -E '^FROM ' ${{ matrix.image }}/Dockerfile | grep -qv '@sha256:'; then echo "base images must be pinned by digest"; exit 1; fi
+      - name: Container scan (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: messager/${{ matrix.image }}:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: SBOM (CycloneDX)
+        uses: anchore/sbom-action@v0
+        with:
+          image: messager/${{ matrix.image }}:ci
+          format: cyclonedx-json
+          output-file: sbom-${{ matrix.image }}.cdx.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ matrix.image }}
+          path: sbom-${{ matrix.image }}.cdx.json
+
+  compose-smoke:
+    name: Compose smoke test
+    runs-on: ubuntu-latest
+    needs: [docker]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/smoke-test.sh
+
+  upgrade:
+    name: Upgrade drill (previous release → this build, real data)
+    # Set the repository variable PREVIOUS_CORE_IMAGE to the last released messaging-core image (e.g. ghcr.io/<org>/messager-messaging-core:v1.2.3).
+    if: ${{ vars.PREVIOUS_CORE_IMAGE != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: OLD_IMAGE="${{ vars.PREVIOUS_CORE_IMAGE }}" ./scripts/test-upgrade.sh
+
+  backup-restore:
+    name: Backup/restore drill
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/test-backup-restore.sh
+
+  release:
+    name: Release (tags only)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [backend, migrations, sidecar, sast, dependency-scan, docker, compose-smoke, backup-restore]
+    runs-on: ubuntu-latest
+    permissions: { contents: write, packages: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - uses: docker/setup-buildx-action@v3
+      - name: Push images (immutable version tag + sha)
+        run: |
+          for image in messaging-core whatsapp-sidecar; do
+            docker buildx build "$image" --push \
+              --build-arg VERSION="${GITHUB_REF_NAME}" --build-arg REVISION="${GITHUB_SHA}" \
+              -t "ghcr.io/${GITHUB_REPOSITORY_OWNER}/messager-${image}:${GITHUB_REF_NAME}" \
+              -t "ghcr.io/${GITHUB_REPOSITORY_OWNER}/messager-${image}:sha-${GITHUB_SHA::12}"
+          done
+      - uses: actions/download-artifact@v4
+        with: { pattern: sbom-*, merge-multiple: true }
+      - name: GitHub release (notes from CHANGELOG.md)
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: CHANGELOG.md
+          files: sbom-*.cdx.json
