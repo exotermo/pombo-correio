@@ -1,0 +1,8 @@
+messaging-core/target/
+whatsapp-sidecar/node_modules/
+whatsapp-sidecar/dist/
+whatsapp-sidecar/sessions/
+.env
+*.log
+whatsapp-qr.png
+messaging-core/target.root-owned.bak/
