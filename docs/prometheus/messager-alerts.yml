@@ -1,0 +1,42 @@
+groups:
+  - name: messager
+    rules:
+      - alert: MessagerHigh5xxRate
+        expr: sum(rate(http_requests_total{service="messaging-core",status=~"5.."}[5m])) / sum(rate(http_requests_total{service="messaging-core"}[5m])) > 0.02
+        for: 10m
+        labels: { severity: page }
+        annotations: { summary: "Mais de 2% das requisições da API falhando com 5xx" }
+      - alert: MessagerWebhookBacklog
+        expr: webhook_queue_oldest_age_seconds{service="messaging-core"} > 900
+        for: 10m
+        labels: { severity: ticket }
+        annotations: { summary: "Entregas de webhook atrasadas há mais de 15 minutos", description: "Cheque webhooks pausados/dead-letter em Falhas e retries ou worker parado." }
+      - alert: MessagerWebhookDeadLetters
+        expr: increase(webhook_deliveries_total{service="messaging-core",status="dead"}[30m]) > 0
+        labels: { severity: ticket }
+        annotations: { summary: "Entregas de webhook foram para dead-letter" }
+      - alert: MessagerWorkerStalled
+        expr: worker_last_tick_age_seconds{service="messaging-core",worker=~"outbound|callback"} > 90
+        for: 2m
+        labels: { severity: page }
+        annotations: { summary: "Worker {{ $labels.worker }} parado" }
+      - alert: MessagerRateLimiterDegraded
+        expr: rate_limiter_degraded{service="messaging-core"} == 1
+        for: 5m
+        labels: { severity: ticket }
+        annotations: { summary: "Rate limiter sem Redis: limites por instância apenas" }
+      - alert: MessagerTokenGuessing
+        expr: sum(rate(oauth_token_failed_total{service="messaging-core",reason="bad_secret"}[5m])) > 1
+        for: 10m
+        labels: { severity: ticket }
+        annotations: { summary: "Muitas falhas de client_secret (possível força bruta ou secret antigo em uso)" }
+      - alert: MessagerRateLimitSpike
+        expr: sum by (scope) (rate(rate_limit_rejections_total{service="messaging-core"}[5m])) > 5
+        for: 10m
+        labels: { severity: ticket }
+        annotations: { summary: "Rejeições de rate limit elevadas no escopo {{ $labels.scope }}" }
+      - alert: MessagerMetricsDown
+        expr: up{job="messaging-core"} == 0
+        for: 3m
+        labels: { severity: page }
+        annotations: { summary: "messaging-core não está sendo raspado/está fora do ar" }
