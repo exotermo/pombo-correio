@@ -35,9 +35,9 @@ public class IntegrationController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create an external integration",
-        description = "Human OWNER/ADMIN only. Creates a tenant-scoped integration and returns its client secret exactly once. Set preset=HERMES to get the Hermes scope set (messages:read/send/receive, callbacks:receive, tasks:create/execute).")
+        description = "Human OWNER/ADMIN only. Creates a tenant-scoped integration and returns its client secret exactly once. Set preset=AI_AGENT to get the generic AI-agent scope set (messages:read/send/receive, callbacks:receive, tasks:create/execute).")
     @ApiResponses({
-        @ApiResponse(responseCode = "201", description = "Created; clientSecret is shown only here", content = @Content(examples = @ExampleObject(value = "{\"integration\":{\"id\":\"6f1c…\",\"slug\":\"hermes\",\"status\":\"ACTIVE\",\"scopes\":[\"messages:send\"]},\"clientId\":\"hermes-a1b2c3d4\",\"clientSecret\":\"<shown once>\"}"))),
+        @ApiResponse(responseCode = "201", description = "Created; clientSecret is shown only here", content = @Content(examples = @ExampleObject(value = "{\"integration\":{\"id\":\"6f1c…\",\"slug\":\"meu-agente\",\"status\":\"ACTIVE\",\"scopes\":[\"messages:send\"]},\"clientId\":\"meu-agente-a1b2c3d4\",\"clientSecret\":\"<shown once>\"}"))),
         @ApiResponse(responseCode = "400", description = "validation_error", content = @Content),
         @ApiResponse(responseCode = "401", description = "unauthorized", content = @Content),
         @ApiResponse(responseCode = "403", description = "forbidden", content = @Content),
@@ -46,7 +46,7 @@ public class IntegrationController {
         @ApiResponse(responseCode = "429", description = "rate_limited", content = @Content)})
     public CreatedResponse create(@Valid @RequestBody CreateRequest request, @AuthenticationPrincipal Jwt jwt) {
         var created = useCase.create(TokenClaims.tenant(jwt), request.slug(), request.name(), request.description(), request.integrationType(), request.iconKey(),
-            request.homepageUrl(), request.webhookUrl(), request.requestedScopes(), "HERMES".equalsIgnoreCase(request.preset()), TokenClaims.actor(jwt));
+            request.homepageUrl(), request.webhookUrl(), request.requestedScopes(), "AI_AGENT".equalsIgnoreCase(request.preset()), TokenClaims.actor(jwt));
         return new CreatedResponse(view(created.integration()), created.integration().clientId(), created.clientSecret());
     }
 

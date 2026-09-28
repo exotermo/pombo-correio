@@ -289,7 +289,7 @@ curl -X POST http://127.0.0.1:8090/api/v1/messages \
 
 Assíncrono — `202 Accepted` imediato com `{"id","status":"QUEUED","externalMessageId":null}`; a
 entrega real acontece depois, via `OutboundWorker` (poll no Postgres a cada 2s, mesmo padrão
-Postgres+claim atômico+retry/backoff+recuperação de órfãos do etapa 6.5/ADR-013 do Hermes —
+Postgres+claim atômico+retry/backoff+recuperação de órfãos, mesmo desenho usado por outros serviços do ecossistema —
 mas **sem Redis nesta etapa**: o polling sozinho já é um mecanismo completo e correto, Redis só
 adicionaria latência menor, não corretude). Consulte o resultado em
 `GET /api/v1/messages/{id}` (`QUEUED → SENT`, com `externalMessageId` preenchido, ou `FAILED`
@@ -304,7 +304,7 @@ Gerencie webhooks pelo dashboard (**Webhooks**, **Eventos de webhook**, **Falhas
 ```bash
 curl -X POST http://127.0.0.1:8090/api/v1/callbacks \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"url":"https://seu-sistema/webhook","description":"Hermes","contractVersion":2}'
+  -d '{"url":"https://seu-sistema/webhook","description":"Meu agente","contractVersion":2}'
 ```
 
 Devolve `secret` (`whsec_…`) **uma única vez**; no banco fica cifrado (AES-GCM, `MESSAGING_CHANNEL_CREDENTIAL_KEY`).
@@ -321,7 +321,7 @@ síncrono no fluxo da mensagem.
 Recebimento: valide a assinatura sobre o **corpo bruto**, rejeite timestamps > 5 min, deduplique por `X-Webhook-Id` e responda `2xx` rápido. Qualquer outra
 resposta, timeout (10 s) ou erro de rede gera retry **exponencial** (30 s, 2 min, 8 min, 32 min, ~2 h; 6 tentativas), depois **dead-letter**; 10 falhas consecutivas **pausam** o
 webhook. `POST /callbacks/{id}/test` enfileira um `WEBHOOK_TEST`; `POST /callbacks/{id}/retry` reenvia dead-letters; histórico de tentativas em
-`/callbacks/deliveries/{id}/attempts`. Destinos link-local/metadata são recusados e redirects não são seguidos. Exemplo completo em `docs/integrations/hermes.md`.
+`/callbacks/deliveries/{id}/attempts`. Destinos link-local/metadata são recusados e redirects não são seguidos. Exemplo completo em `docs/integrations/ai-agent.md`.
 
 Payload legado (v1):
 
@@ -368,7 +368,7 @@ curl http://127.0.0.1:8090/api/v1/channels -H "Authorization: Bearer $TOKEN"
 ## Operação SaaS (multi-tenant)
 
 Documentos: `docs/SAAS_BASELINE.md` (estado inicial e plano), `docs/SECURITY.md`, `docs/OBSERVABILITY.md`, `docs/BACKUP_POLICY.md`, `docs/DISASTER_RECOVERY.md`, `docs/API_VERSIONING.md`,
-`docs/RELEASE.md`, `docs/integrations/hermes.md`, `CHANGELOG.md`. **Billing, planos, trial, Stripe/Mercado Pago e cobrança estão fora de escopo.**
+`docs/RELEASE.md`, `docs/integrations/ai-agent.md`, `CHANGELOG.md`. **Billing, planos, trial, Stripe/Mercado Pago e cobrança estão fora de escopo.**
 
 ### Como rodar
 
@@ -390,7 +390,7 @@ curl -X POST $CORE/api/v1/admin/dashboard-invitations -H "X-Admin-Token: $MESSAG
 # 3) demais usuários (OWNER/ADMIN, token humano):  POST /api/v1/dashboard-users/invite {"email","role"}
 # 4) integração (humano OWNER/ADMIN):
 curl -X POST $CORE/api/v1/integrations -H "Authorization: Bearer $HUMAN" -H 'Content-Type: application/json' \
-  -d '{"slug":"hermes","name":"Hermes","integrationType":"AI_AGENT","preset":"HERMES"}'     # → clientId + clientSecret (uma vez)
+  -d '{"slug":"meu-agente","name":"Meu Agente","integrationType":"AI_AGENT","preset":"AI_AGENT"}'     # → clientId + clientSecret (uma vez)
 # 5) token da integração
 TOKEN=$(curl -s -u "$CLIENT_ID:$CLIENT_SECRET" -d grant_type=client_credentials $CORE/oauth/token | jq -r .access_token)
 curl -H "Authorization: Bearer $TOKEN" $CORE/api/v1/integrations/me

@@ -46,7 +46,7 @@ public class MessageController {
         this.audit = audit;
     }
 
-    // Async, same 202-Accepted pattern as the Hermes etapa 6.5 rewrite (ADR-013): the actual
+    // Async: do the minimum work to durably record "this message should be sent" and return fast — the actual
     // send happens later, in OutboundWorker. Poll GET /api/v1/messages/{id} for the outcome.
     @PostMapping
     @Operation(summary = "Queue outbound message",

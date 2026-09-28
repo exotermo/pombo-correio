@@ -8,7 +8,7 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versionamen
 - **Isolamento e erros**: `X-Request-Id` em toda resposta (propagado/gerado, validado); erros sempre `{code,message}` (401/403/404/409/422/429/500); `TokenClaims` centraliza tenant/integração do JWT;
   RBAC com papéis `OWNER/ADMIN/OPERATOR/VIEWER/BILLING` e permissões por recurso; leituras exigem permissão (tokens técnicos mantêm leitura implícita).
 - **Auditoria** enriquecida (integração, resultado, `request_id`, IP, erro sanitizado), **append-only por trigger**, `ACCESS_DENIED`, filtros/paginação/exportação CSV+JSON. (V11)
-- **Integrações**: `PATCH`, `revoke`, `events`, preset Hermes, slug validado, scopes por tipo, eventos `INTEGRATION_*` (tenant + integração), tokens negados auditados, estatísticas (eventos/falhas).
+- **Integrações**: `PATCH`, `revoke`, `events`, preset de agente de IA, slug validado, scopes por tipo, eventos `INTEGRATION_*` (tenant + integração), tokens negados auditados, estatísticas (eventos/falhas).
 - **Webhooks profissionais** (V12): `GET/PATCH /callbacks`, `test`, `retry`, `pause`, `resume`, `rotate-secret`, entregas e tentativas; cabeçalhos `X-Webhook-Id/Timestamp/Attempt`; assinatura `timestamp.corpo` (contrato v2, legado v1 preservado);
   retry exponencial, dead-letter, pausa automática, timeout, sem redirects, anti-SSRF; secrets **cifrados** (AES-GCM); evento persistido (`domain_events`) + idempotência por (webhook, evento).
 - **Eventos/mensagens** (V13): `GET /messages/inbound`, `Idempotency-Key` (por tenant), `contact_not_allowed` para integrações, auditoria de envios, `integration_id` em mensagens.

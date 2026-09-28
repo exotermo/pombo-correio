@@ -46,8 +46,8 @@ public class JdbcOutboundJobStore implements OutboundJobRepository {
             """, JdbcOutboundJobStore::map, id.value()).stream().findFirst();
     }
 
-    // Belt-and-suspenders status-guarded atomic UPDATE — same pattern as ADR-013 in the Hermes
-    // repo: the race is resolved entirely by Postgres row locking during this UPDATE, not by a
+    // Belt-and-suspenders status-guarded atomic UPDATE: the race is resolved entirely by
+    // Postgres row locking during this UPDATE, not by a
     // version precondition the caller already held.
     @Override
     public Optional<OutboundJob> claim(OutboundMessageId id, String workerId, Duration leaseDuration) {

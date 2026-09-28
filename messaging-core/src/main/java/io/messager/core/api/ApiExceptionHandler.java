@@ -22,8 +22,7 @@ import io.messager.core.infrastructure.email.EmailAdapter;
 import io.messager.core.infrastructure.sms.TwilioSmsAdapter;
 import io.messager.core.infrastructure.printing.IppPrinterClient;
 
-// Maps domain/persistence failures to stable, non-leaking HTTP error codes — same shape as
-// ApiExceptionHandler.java in the Hermes repo's hermes-app.
+// Maps domain/persistence failures to stable, non-leaking HTTP error codes.
 @RestControllerAdvice
 public class ApiExceptionHandler {
 

@@ -7,8 +7,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
-// Mirrors the etapa 6.5 execution_jobs design (ADR-013, Hermes repo), applied to outbound
-// message delivery: Postgres is the durable source of truth, Claim is a belt-and-suspenders
+// A durable job queue applied to outbound message delivery: Postgres is the source of truth,
+// Claim is a belt-and-suspenders
 // status-guarded atomic UPDATE (not a version-precondition the caller already held), and
 // ListClaimable/RequeueOrphaned back a worker that both polls new work and recovers jobs
 // orphaned by a crashed worker.

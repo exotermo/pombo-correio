@@ -118,5 +118,5 @@ event = json.loads(body)
 assert event["eventType"] == "inbound_message" and event["from"] == "5511911112222" and event["text"].startswith("ola"), event
 assert headers.get("x-webhook-id") and headers.get("x-webhook-timestamp") and headers.get("x-request-id")
 PY
-ok "pre-existing webhook delivers the legacy payload with the unchanged body-only HMAC (receiver such as hermes-messaging-bridge keeps working)"
+ok "pre-existing webhook delivers the legacy payload with the unchanged body-only HMAC (older receivers keep working)"
 echo "UPGRADE DRILL PASSED"

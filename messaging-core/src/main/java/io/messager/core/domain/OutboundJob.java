@@ -2,8 +2,8 @@ package io.messager.core.domain;
 
 import java.time.Instant;
 
-// Mirrors execution_jobs from the Hermes rewrite (ADR-013 there): a durable queue row separate
-// from OutboundMessage (which stays the audit/result record). id and outboundMessageId carry
+// A durable queue row separate from OutboundMessage (which stays the audit/result record).
+// id and outboundMessageId carry
 // the same UUID on purpose — that id is what the WhatsApp adapter is told to use as its own
 // idempotency reference, so a redelivered job can never cause a duplicate send.
 public record OutboundJob(OutboundMessageId id, OutboundMessageId outboundMessageId, JobStatus status,

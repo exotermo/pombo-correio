@@ -71,7 +71,7 @@ retry, `max_attempts=5`). `CallbackWorker` (poll 2 s) e `OutboundWorker`. Assina
 
 ## Plano de execução
 Fases 1→11 na ordem do pedido, cada uma com testes (unit + IT Testcontainers + segurança), OpenAPI e README.
-Restrições: migrations só novas (V11+), nenhum commit, sem tocar Hermes, sem billing.
+Restrições: migrations só novas (V11+), nenhum commit, sem billing.
 
 ---
 

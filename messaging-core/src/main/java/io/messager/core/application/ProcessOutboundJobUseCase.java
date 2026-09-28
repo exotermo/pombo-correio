@@ -4,8 +4,8 @@ import io.messager.core.domain.*;
 import java.time.Duration;
 
 // The worker's job body: claims one outbound job, sends the message through the right channel
-// adapter, and finalizes both the OutboundMessage and the job. Mirrors ProcessJobUseCase from
-// the Hermes etapa 6.5 rewrite (ADR-013): a lost claim is not an error (another worker got it,
+// adapter, and finalizes both the OutboundMessage and the job. A lost claim is not an error
+// (another worker got it,
 // or it wasn't claimable yet); a terminal failure marks both the message and job FAILED/DEAD;
 // a transient failure only touches the job (RETRY), leaving the message QUEUED so a later
 // attempt can still complete it.

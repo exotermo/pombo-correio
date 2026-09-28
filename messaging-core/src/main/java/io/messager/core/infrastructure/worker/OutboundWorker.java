@@ -13,8 +13,7 @@ import org.springframework.stereotype.Component;
 // slice — a fixed-delay poll is the entire dispatch mechanism, which per ADR-013's own
 // design is a complete, correct fallback on its own (Redis would only add lower latency, not
 // correctness); see README for the tradeoff. Each tick both recovers orphaned jobs (a worker
-// that crashed mid-send) and drives newly claimable ones — the same code path handles both,
-// exactly like the sweeper in the Hermes repo's etapa 6.5.
+// that crashed mid-send) and drives newly claimable ones — the same code path handles both.
 @Component
 public class OutboundWorker {
     private static final Logger log = LoggerFactory.getLogger(OutboundWorker.class);

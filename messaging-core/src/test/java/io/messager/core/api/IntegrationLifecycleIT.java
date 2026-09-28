@@ -107,20 +107,20 @@ class IntegrationLifecycleIT extends ApiIT {
     }
 
     @Test
-    void slugIsUniquePerTenantAndHermesPresetHasNoManagementScopes() {
+    void slugIsUniquePerTenantAndAiAgentPresetHasNoManagementScopes() {
         TenantId a = newTenant(), b = newTenant();
         String ownerA = dashToken(a, "OWNER");
-        var first = post("/api/v1/integrations", ownerA, "{\"slug\":\"hermes\",\"name\":\"Hermes\",\"integrationType\":\"AI_AGENT\",\"preset\":\"HERMES\"}");
+        var first = post("/api/v1/integrations", ownerA, "{\"slug\":\"agente\",\"name\":\"Agente\",\"integrationType\":\"AI_AGENT\",\"preset\":\"AI_AGENT\"}");
         assertEquals(201, first.status());
         Set<String> scopes = new HashSet<>();
         first.json().path("integration").path("scopes").forEach(n -> scopes.add(n.asText()));
         assertEquals(Set.of("messages:read", "messages:send", "messages:receive", "callbacks:receive", "tasks:read", "tasks:create", "tasks:execute"), scopes);
-        var dup = post("/api/v1/integrations", ownerA, "{\"slug\":\"hermes\",\"name\":\"Other\",\"integrationType\":\"CUSTOM\"}");
+        var dup = post("/api/v1/integrations", ownerA, "{\"slug\":\"agente\",\"name\":\"Other\",\"integrationType\":\"CUSTOM\"}");
         assertEquals(409, dup.status());
         assertEquals("integration_slug_conflict", dup.json().path("code").asText());
-        assertEquals(201, post("/api/v1/integrations", dashToken(b, "OWNER"), "{\"slug\":\"hermes\",\"name\":\"Hermes\",\"integrationType\":\"AI_AGENT\",\"preset\":\"HERMES\"}").status());
+        assertEquals(201, post("/api/v1/integrations", dashToken(b, "OWNER"), "{\"slug\":\"agente\",\"name\":\"Agente\",\"integrationType\":\"AI_AGENT\",\"preset\":\"AI_AGENT\"}").status());
         String tokenClientId = first.json().path("clientId").asText();
-        assertTrue(tokenClientId.startsWith("hermes-"));
+        assertTrue(tokenClientId.startsWith("agente-"));
     }
 
     @Test

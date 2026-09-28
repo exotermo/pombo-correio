@@ -6,7 +6,7 @@ Modelo de segurança do `messaging-core` e do dashboard. Para reportar uma vulne
 
 | Tipo (`token_use`) | Como obtém | Claims relevantes | Uso |
 | --- | --- | --- | --- |
-| `integration` | `client_credentials` com o client de uma **integração** | `tenant_id`, `integration_id`, `scope[]` | Máquinas (Hermes, CRM…): só o que o `scope` permite |
+| `integration` | `client_credentials` com o client de uma **integração** | `tenant_id`, `integration_id`, `scope[]` | Máquinas (agentes de IA, CRM…): só o que o `scope` permite |
 | `technical` | `client_credentials` do **tenant** (legado) | `tenant_id`, `scope` fixo (`messages:send channels:manage callbacks:manage`) | Compatibilidade com integrações antigas; leitura implícita |
 | `dashboard` | Senha + TOTP (humano) | `sub` (usuário), `tenant_id`, `role`, `sid` (sessão) | Console; permissões pelo papel |
 
@@ -62,7 +62,7 @@ Reset de senha e desativação/remoção revogam todas as sessões; “Sair de t
 Envio: timeout 5 s/10 s, **sem seguir redirects**, corpo da resposta descartado, revalidação do destino a cada envio (anti DNS-rebinding), bloqueio de link-local/multicast/`0.0.0.0`,
 URLs sem credenciais. Falhas: retry exponencial, dead-letter, pausa automática. Recomenda-se `MESSAGING_WEBHOOK_REQUIRE_HTTPS=true` em produção. Em **SaaS público** ligue também
 `MESSAGING_WEBHOOK_BLOCK_PRIVATE_NETWORKS=true` (recusa loopback, RFC1918/ULA e CGNAT — evita que um tenant use webhooks para alcançar serviços da sua rede interna) e liste em
-`MESSAGING_WEBHOOK_ALLOWED_HOSTS` só os nomes internos legítimos (ex.: `hermes-messaging-bridge`).
+`MESSAGING_WEBHOOK_ALLOWED_HOSTS` só os nomes internos legítimos (ex.: `nome-do-servico-consumidor`).
 
 ## Proteção contra abuso
 

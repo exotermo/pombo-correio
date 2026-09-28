@@ -6,9 +6,9 @@ import java.net.UnknownHostException;
 import org.springframework.http.HttpStatus;
 
 /**
- * Guards outbound webhook targets. Private/Docker networks stay allowed (the Hermes bridge is reached by
- * container name), but link-local/metadata, wildcard and multicast destinations are refused, redirects are never
- * followed, and the check is repeated at send time to defeat DNS rebinding.
+ * Guards outbound webhook targets. Private/Docker networks stay allowed (a consumer's webhook receiver is often
+ * reached by container name), but link-local/metadata, wildcard and multicast destinations are refused, redirects
+ * are never followed, and the check is repeated at send time to defeat DNS rebinding.
  */
 public class WebhookUrlPolicy {
     private final boolean requireHttps;
@@ -19,7 +19,7 @@ public class WebhookUrlPolicy {
 
     /**
      * @param blockPrivateNetworks refuse loopback, RFC1918/ULA and other non-public addresses (recommended for public SaaS deployments)
-     * @param allowedHosts         exact host names that are always allowed, even when private networks are blocked (e.g. the Hermes bridge's container name)
+     * @param allowedHosts         exact host names that are always allowed, even when private networks are blocked (e.g. a consumer's container name)
      */
     public WebhookUrlPolicy(boolean requireHttps, boolean blockPrivateNetworks, java.util.Set<String> allowedHosts) {
         this.requireHttps = requireHttps;

@@ -13,36 +13,36 @@ import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 /**
- * The acceptance scenario: message received -> event persisted -> signed webhook -> Hermes verifies and replies through
- * the API -> everything visible in the dashboard endpoints and the audit trail.
+ * The acceptance scenario: message received -> event persisted -> signed webhook -> the AI agent verifies and replies
+ * through the API -> everything visible in the dashboard endpoints and the audit trail.
  */
-class HermesFlowIT extends ApiIT {
+class AiAgentFlowIT extends ApiIT {
     @Test
-    void hermesCanReceiveVerifyReplyAndEverythingIsTraceable() throws Exception {
+    void agentCanReceiveVerifyReplyAndEverythingIsTraceable() throws Exception {
         try (var receiver = new ReceiverStub()) {
             TenantId tenant = newTenant();
             String owner = dashToken(tenant, "OWNER");
 
-            // 1. operator creates the Hermes integration (preset scopes) and binds a webhook to it
-            var created = post("/api/v1/integrations", owner, "{\"slug\":\"hermes\",\"name\":\"Hermes\",\"integrationType\":\"AI_AGENT\",\"preset\":\"HERMES\"}");
+            // 1. operator creates the AI-agent integration (preset scopes) and binds a webhook to it
+            var created = post("/api/v1/integrations", owner, "{\"slug\":\"agente-exemplo\",\"name\":\"Agente Exemplo\",\"integrationType\":\"AI_AGENT\",\"preset\":\"AI_AGENT\"}");
             assertEquals(201, created.status());
             String integrationId = created.json().path("integration").path("id").asText();
-            var callback = post("/api/v1/callbacks", owner, "{\"url\":\"" + receiver.url() + "\",\"integrationId\":\"" + integrationId + "\",\"description\":\"Hermes inbox\"}");
+            var callback = post("/api/v1/callbacks", owner, "{\"url\":\"" + receiver.url() + "\",\"integrationId\":\"" + integrationId + "\",\"description\":\"Agent inbox\"}");
             assertEquals(201, callback.status());
             assertEquals(2, callback.json().path("contractVersion").asInt());
             String secret = callback.json().path("secret").asText();
 
-            // 2. Hermes obtains a token and reads /integrations/me
+            // 2. the agent obtains a token and reads /integrations/me
             String token = integrationToken(created.json());
             var me = get("/api/v1/integrations/me", token);
             assertEquals(200, me.status());
-            assertEquals("hermes", me.json().path("slug").asText());
+            assertEquals("agente-exemplo", me.json().path("slug").asText());
             assertFalse(me.json().path("scopes").toString().contains("channels:manage"));
 
             // 3. a customer writes in (the contact was allowed by the operator earlier)
             ChannelIdentity channel = connectedChannel(tenant);
             allowedContact(tenant, "5511999999999");
-            receiveInbound.receive(channel.id(), "wamid-hermes-1", "5511999999999", "Preciso de ajuda");
+            receiveInbound.receive(channel.id(), "wamid-agent-1", "5511999999999", "Preciso de ajuda");
 
             // 4. the signed event arrives and verifies
             var hit = receiver.awaitCount(1, 15_000);
@@ -55,7 +55,7 @@ class HermesFlowIT extends ApiIT {
             String eventId = event.path("eventId").asText();
             String to = event.path("contact").path("externalId").asText();
 
-            // 5. Hermes replies through the API, idempotently keyed by the event id; a webhook retry does not double-send
+            // 5. the agent replies through the API, idempotently keyed by the event id; a webhook retry does not double-send
             String reply = "{\"channelIdentityId\":\"" + event.path("channel").path("id").asText() + "\",\"to\":\"" + to + "\",\"text\":\"Claro, como posso ajudar?\"}";
             var sent = call("POST", "/api/v1/messages", token, reply, "Idempotency-Key", eventId);
             assertEquals(202, sent.status());

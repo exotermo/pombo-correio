@@ -18,14 +18,15 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Tenant-scoped lifecycle of external integrations (Hermes and friends). Client secrets are
- * generated here, returned once, and only their BCrypt hash is stored. Every mutation writes
- * both the per-integration event log and the append-only tenant audit trail.
+ * Tenant-scoped lifecycle of external integrations (AI agents, CRMs, ERPs and other
+ * automations). Client secrets are generated here, returned once, and only their BCrypt hash is
+ * stored. Every mutation writes both the per-integration event log and the append-only tenant
+ * audit trail.
  */
 public class IntegrationUseCase {
     public static final Set<String> ALLOWED_SCOPES = Set.of("messages:read", "messages:send", "messages:receive", "channels:read", "channels:manage", "contacts:read", "groups:read", "callbacks:receive", "audit:read", "tasks:read", "tasks:create", "tasks:execute");
-    /** Initial grant for Hermes; deliberately excludes channels:manage and audit:read. */
-    public static final Set<String> HERMES_SCOPES = Set.of("messages:read", "messages:send", "messages:receive", "callbacks:receive", "tasks:read", "tasks:create", "tasks:execute");
+    /** Initial grant for the generic AI-agent preset; deliberately excludes channels:manage and audit:read. */
+    public static final Set<String> AI_AGENT_SCOPES = Set.of("messages:read", "messages:send", "messages:receive", "callbacks:receive", "tasks:read", "tasks:create", "tasks:execute");
     /** AI agents must never be able to manage channels or read the audit trail. */
     static final Set<String> FORBIDDEN_FOR_AI_AGENT = Set.of("channels:manage", "audit:read");
     static final Pattern SLUG = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}$");
@@ -42,13 +43,13 @@ public class IntegrationUseCase {
 
     @Transactional
     public Created create(TenantId tenantId, String slug, String name, String description, IntegrationType type, String iconKey,
-                          String homepageUrl, String webhookUrl, Set<String> scopes, boolean hermesPreset, String actor) {
+                          String homepageUrl, String webhookUrl, Set<String> scopes, boolean aiAgentPreset, String actor) {
         if (slug == null || !SLUG.matcher(slug).matches())
             throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "invalid_slug", "slug must be 2-63 chars of a-z, 0-9 and '-'");
         if (integrations.slugExists(tenantId, slug))
             throw new ApiProblem(HttpStatus.CONFLICT, "integration_slug_conflict", "an integration with this slug already exists");
-        IntegrationType effectiveType = hermesPreset ? IntegrationType.AI_AGENT : type;
-        Set<String> requested = scopes == null || scopes.isEmpty() ? (hermesPreset ? HERMES_SCOPES : Set.of()) : scopes;
+        IntegrationType effectiveType = aiAgentPreset ? IntegrationType.AI_AGENT : type;
+        Set<String> requested = scopes == null || scopes.isEmpty() ? (aiAgentPreset ? AI_AGENT_SCOPES : Set.of()) : scopes;
         Set<String> safeScopes = validateScopes(requested, effectiveType);
         String secret = secret();
         String clientId = slug + "-" + randomSuffix();

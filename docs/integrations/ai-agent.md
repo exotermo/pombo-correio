@@ -1,4 +1,4 @@
-# Conectando o Hermes (ou qualquer sistema externo)
+# Conectando um agente de IA (ou qualquer sistema externo)
 
 Este guia cobre o ciclo completo: **criar a integração → obter token → ler `/integrations/me` → registrar o webhook → validar a
 assinatura → receber a mensagem → responder pela API → acompanhar no dashboard e na auditoria**. Tudo é isolado por tenant: o
@@ -7,23 +7,23 @@ assinatura → receber a mensagem → responder pela API → acompanhar no dashb
 ```
 cliente → canal (WhatsApp/Telegram/…) → messaging-core
    → evento persistido (domain_events) → entrega assinada (fila Postgres, retry/dead-letter)
-   → Hermes valida assinatura → processa → POST /api/v1/messages (Idempotency-Key = eventId)
+   → o agente valida assinatura → processa → POST /api/v1/messages (Idempotency-Key = eventId)
    → auditoria (integration_id + request_id) → dashboard
 ```
 
 ## 1. Criar a integração (humano OWNER/ADMIN)
 
-No dashboard: **Integrações → Nova integração → “Usar preset Hermes”**, ou por API com um token de dashboard:
+No dashboard: **Integrações → Nova integração → “Usar preset de agente de IA”**, ou por API com um token de dashboard:
 
 ```bash
 curl -s -X POST "$CORE/api/v1/integrations" \
   -H "Authorization: Bearer $DASHBOARD_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"slug":"hermes","name":"Hermes","integrationType":"AI_AGENT","preset":"HERMES"}'
+  -d '{"slug":"meu-agente","name":"Meu Agente","integrationType":"AI_AGENT","preset":"AI_AGENT"}'
 ```
 
 A resposta traz `clientId` e **`clientSecret` uma única vez** (só o hash BCrypt fica no banco). Guarde num cofre de segredos.
 
-Scopes do preset `HERMES`: `messages:read messages:send messages:receive callbacks:receive tasks:create tasks:execute`.
+Scopes do preset `AI_AGENT`: `messages:read messages:send messages:receive callbacks:receive tasks:create tasks:execute`.
 Integrações do tipo `AI_AGENT` **não podem** receber `channels:manage` nem `audit:read` (o servidor responde 422 `invalid_scope`), e
 `printers:manage` / `dashboard:admin` nem existem na allowlist.
 
@@ -50,7 +50,7 @@ O heartbeat atualiza `lastSeenAt`; o dashboard sinaliza integrações sem heartb
 
 ```bash
 curl -s -X POST "$CORE/api/v1/callbacks" -H "Authorization: Bearer $DASHBOARD_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"url":"https://hermes.example.com/webhooks/messager","integrationId":"<uuid da integração>","description":"Hermes inbox","contractVersion":2}'
+  -d '{"url":"https://meu-agente.example.com/webhooks/messager","integrationId":"<uuid da integração>","description":"Agent inbox","contractVersion":2}'
 ```
 
 Devolve `secret` (`whsec_…`) **uma vez**. Um webhook vinculado a uma integração só recebe eventos enquanto ela estiver `ACTIVE` e tiver

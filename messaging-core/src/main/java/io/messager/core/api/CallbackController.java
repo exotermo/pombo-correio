@@ -50,7 +50,7 @@ public class CallbackController {
     // The secret is returned only here (and on rotate), once — afterwards it is only used to sign deliveries.
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Register callback", description = "Body: {\"url\":\"https://example.com/webhook\",\"description\":\"Hermes\",\"integrationId\":null,\"contractVersion\":2}. contractVersion 1 (default, backward compatible) signs the body only; 2 signs timestamp.body and sends MESSAGE_RECEIVED events. The signing secret is returned once only.")
+    @Operation(summary = "Register callback", description = "Body: {\"url\":\"https://example.com/webhook\",\"description\":\"My agent\",\"integrationId\":null,\"contractVersion\":2}. contractVersion 1 (default, backward compatible) signs the body only; 2 signs timestamp.body and sends MESSAGE_RECEIVED events. The signing secret is returned once only.")
     @ApiResponses({
         @ApiResponse(responseCode = "201", description = "Callback registered with one-time signing secret", content = @Content(examples = @ExampleObject(value = "{\"id\":\"…\",\"url\":\"https://example.com/webhook\",\"secret\":\"whsec_…\",\"status\":\"ACTIVE\",\"contractVersion\":2}"))),
         @ApiResponse(responseCode = "401", description = "unauthorized", content = @Content), @ApiResponse(responseCode = "403", description = "forbidden", content = @Content),

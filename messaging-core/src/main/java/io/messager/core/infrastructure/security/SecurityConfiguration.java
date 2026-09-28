@@ -27,8 +27,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-// Same shape as llm-gateway's SecurityConfiguration (Hermes repo, ADR-010): a single HS256
-// secret, self-issued here (see NimbusAccessTokenIssuer) rather than shared with another
+// A single HS256 secret, self-issued here (see NimbusAccessTokenIssuer) rather than shared with another
 // service, since this service is both the token issuer (POST /oauth/token) and the resource
 // server for every other endpoint. /oauth/token and the tenant bootstrap endpoint are the only
 // unauthenticated routes.

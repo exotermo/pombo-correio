@@ -15,8 +15,8 @@ import { useResource } from "../ui/useResource";
 
 const ALL_SCOPES = ["messages:read", "messages:send", "messages:receive", "channels:read", "channels:manage", "contacts:read", "groups:read", "callbacks:receive", "audit:read", "tasks:read", "tasks:create", "tasks:execute"];
 const AI_FORBIDDEN = ["channels:manage", "audit:read"];
-const HERMES_SCOPES = ["messages:read", "messages:send", "messages:receive", "callbacks:receive", "tasks:read", "tasks:create", "tasks:execute"];
-const TYPE_ICON: Record<IntegrationType, string> = { AI_AGENT: "H", CRM: "C", ERP: "E", AUTOMATION: "A", CUSTOM: "✦" };
+const AI_AGENT_SCOPES = ["messages:read", "messages:send", "messages:receive", "callbacks:receive", "tasks:read", "tasks:create", "tasks:execute"];
+const TYPE_ICON: Record<IntegrationType, string> = { AI_AGENT: "IA", CRM: "C", ERP: "E", AUTOMATION: "A", CUSTOM: "✦" };
 const PAGE_SIZE = 12;
 
 type Secret = { title: string; lines: { label: string; value: string }[] } | null;
@@ -73,7 +73,7 @@ export function IntegrationsPage() {
 
   const items = list.data?.items ?? [];
   return <div>
-    <PageHeader title="Integrações" description="Conecte Hermes, CRM, ERP e automações com credenciais e permissões isoladas por tenant."
+    <PageHeader title="Integrações" description="Conecte agentes de IA, CRM, ERP e automações com credenciais e permissões isoladas por tenant."
       actions={<><button onClick={refresh} disabled={list.loading}>{list.loading ? "Atualizando…" : "Atualizar"}</button>{canManage && <button className="primary" onClick={() => setCreating(true)}>Nova integração</button>}</>} />
     <form className="toolbar" role="search" onSubmit={(event) => event.preventDefault()}>
       <label>Buscar<input type="search" value={search} placeholder="Nome ou slug" onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label>
@@ -83,7 +83,7 @@ export function IntegrationsPage() {
     <Notice message={notice} />
     <ErrorBanner message={list.error} onRetry={list.reload} />
     {list.loading && !list.data ? <Skeleton rows={4} label="Carregando integrações" /> : items.length === 0
-      ? <EmptyState title="Nenhuma integração encontrada">{canManage ? "Crie a primeira para conectar o Hermes ou outro sistema." : "Peça a um administrador para criar uma integração."}</EmptyState>
+      ? <EmptyState title="Nenhuma integração encontrada">{canManage ? "Crie a primeira para conectar um agente de IA ou outro sistema." : "Peça a um administrador para criar uma integração."}</EmptyState>
       : <div className="integration-grid">{items.map((item) => {
         const callback = byIntegration.get(item.id);
         const active = item.status === "ACTIVE";
@@ -148,28 +148,28 @@ function ScopePicker({ selected, onChange, type }: { selected: string[]; onChang
 
 function CreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (created: Awaited<ReturnType<typeof createIntegration>>) => void }) {
   const { token } = useAuth();
-  const [form, setForm] = useState({ slug: "", name: "", description: "", integrationType: "CUSTOM" as IntegrationType, scopes: [] as string[], hermes: false });
+  const [form, setForm] = useState({ slug: "", name: "", description: "", integrationType: "CUSTOM" as IntegrationType, scopes: [] as string[], aiAgent: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  function applyHermes() { setForm({ ...form, slug: form.slug || "hermes", name: form.name || "Hermes", integrationType: "AI_AGENT", scopes: HERMES_SCOPES, hermes: true }); }
+  function applyAiAgentPreset() { setForm({ ...form, integrationType: "AI_AGENT", scopes: AI_AGENT_SCOPES, aiAgent: true }); }
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!token) return;
     setBusy(true); setError(null);
     try {
-      onCreated(await createIntegration(token, { slug: form.slug, name: form.name, description: form.description, integrationType: form.integrationType, requestedScopes: form.scopes, ...(form.hermes ? { preset: "HERMES" as const } : {}) }));
+      onCreated(await createIntegration(token, { slug: form.slug, name: form.name, description: form.description, integrationType: form.integrationType, requestedScopes: form.scopes, ...(form.aiAgent ? { preset: "AI_AGENT" as const } : {}) }));
     } catch (cause) { setError(friendlyError(cause)); } finally { setBusy(false); }
   }
   return <Dialog open title="Nova integração" onClose={onClose} wide>
     <form onSubmit={(event) => void submit(event)}>
-      <button type="button" onClick={applyHermes}>Usar preset Hermes</button>
+      <button type="button" onClick={applyAiAgentPreset}>Usar preset de agente de IA</button>
       <div className="form-grid">
         <label>Nome<input required maxLength={200} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
         <label>Slug<input required pattern="[a-z0-9][a-z0-9\-]{1,62}" title="letras minúsculas, números e hífen (2–63)" value={form.slug} onChange={(event) => setForm({ ...form, slug: event.target.value })} /></label>
-        <label>Tipo<select value={form.integrationType} onChange={(event) => setForm({ ...form, integrationType: event.target.value as IntegrationType, hermes: false })}>{Object.keys(TYPE_ICON).map((type) => <option key={type}>{type}</option>)}</select></label>
+        <label>Tipo<select value={form.integrationType} onChange={(event) => setForm({ ...form, integrationType: event.target.value as IntegrationType, aiAgent: false })}>{Object.keys(TYPE_ICON).map((type) => <option key={type}>{type}</option>)}</select></label>
       </div>
       <label>Descrição<textarea value={form.description} maxLength={2000} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
-      <ScopePicker selected={form.scopes} type={form.integrationType} onChange={(scopes) => setForm({ ...form, scopes, hermes: false })} />
+      <ScopePicker selected={form.scopes} type={form.integrationType} onChange={(scopes) => setForm({ ...form, scopes, aiAgent: false })} />
       {error && <p className="error" role="alert">{error}</p>}
       <div className="dialog-actions"><button type="button" onClick={onClose}>Cancelar</button><button className="primary" disabled={busy || !form.name || !form.slug}>{busy ? "Criando…" : "Criar integração"}</button></div>
     </form>

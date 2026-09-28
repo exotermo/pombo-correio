@@ -96,8 +96,7 @@ public class InternalWhatsAppController {
 
     // Limits mirror the schema: external_message_id/external_id are VARCHAR(255) columns;
     // text has no DB-level cap (content is TEXT) but is bounded here at the application
-    // boundary — same "never rely on the DB alone" reasoning used throughout this codebase
-    // (e.g. ContextSnapshot's limits in the Hermes repo).
+    // boundary — same "never rely on the DB alone" reasoning used throughout this codebase.
     public record InboundMessageRequest(
         @NotBlank String channelIdentityId,
         @NotBlank @Size(max = 255) String externalMessageId,

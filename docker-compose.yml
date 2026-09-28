@@ -154,9 +154,8 @@ networks:
     internal: true
   messaging_publish:
   # Only whatsapp-sidecar gets this — it needs to reach WhatsApp's servers directly (Baileys
-  # is a WebSocket client, not something you can proxy through messaging-core). Same isolation
-  # reasoning as the Hermes repo's hermes_egress (ADR-008 there): egress is opt-in per service,
-  # never ambient.
+  # is a WebSocket client, not something you can proxy through messaging-core). Egress is opt-in
+  # per service, never ambient.
   messaging_egress:
   # No network here is specific to any consumer of this service. A consumer that must reach
   # messaging-core by container name attaches it with its own Compose override file

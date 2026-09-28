@@ -43,10 +43,9 @@ public class SendMessageUseCase {
         return send(tenantId, channelIdentityId, to, text, null);
     }
 
-    // clientMessageId is an optional idempotency key supplied by the caller (e.g.
-    // hermes-messaging-bridge's outbound_replies worker, keyed by the original inbound WhatsApp
-    // message id): a retried call with the same key returns the message already queued/sent for
-    // it instead of creating a duplicate (Fase F, hermes e renato repo).
+    // clientMessageId is an optional idempotency key supplied by the caller (e.g. a consumer's
+    // own outbound-reply worker, keyed by the original inbound message id): a retried call with
+    // the same key returns the message already queued/sent for it instead of creating a duplicate.
     public OutboundMessage send(TenantId tenantId, ChannelIdentityId channelIdentityId, String to, String text, String clientMessageId) {
         return sendIdempotent(tenantId, channelIdentityId, to, text, clientMessageId, false).message();
     }

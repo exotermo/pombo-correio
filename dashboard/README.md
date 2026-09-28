@@ -29,7 +29,7 @@ itens **filtrados pelo papel** do usuário (apenas exibição — o core autoriz
 - **Contas e canais**: WhatsApp (QR), Telegram (BotFather), Discord, email (SMTP/IMAP) e SMS Twilio. Segredos vão ao core só
   no cadastro e não reaparecem. **Detalhes** reabre o QR vigente do WhatsApp e a URL do webhook SMS.
 - **Contatos / Grupos / Impressoras**: como antes (permitir/bloquear, scopes, grupos, IPP com página de teste).
-- **Integrações** (`/integrations`): cards com status, tipo, descrição, scopes, última atividade, eventos e falhas; **criar** (preset Hermes),
+- **Integrações** (`/integrations`): cards com status, tipo, descrição, scopes, última atividade, eventos e falhas; **criar** (preset de agente de IA),
   **editar permissões**, **rotacionar secret**, **ativar/desativar**, **revogar** (com confirmação), **copiar exemplo OAuth**, **configurar** e
   **testar callback**, histórico de eventos da integração. Segredos aparecem **uma única vez** num diálogo dedicado.
 - **Webhooks** (`/callbacks`): lista com status, contrato v1/v2, fila e última entrega; criar, pausar/retomar, testar, reenviar falhas,
@@ -83,7 +83,7 @@ A lógica que decide comportamento (matriz de permissões espelhando o servidor,
 dependência de React e é testada diretamente.
 
 **E2E em navegador real** (`e2e/`): `./e2e/run-e2e.sh` sobe o backend real em containers (smoke stack do `messager-interface`, construído do código-fonte) e este SPA, e conduz o
-Chromium (Playwright) por: ativação + TOTP + recovery codes, criação de integração Hermes com segredo exibido uma vez, webhook de teste entregue e histórico de tentativas, rastreabilidade
+Chromium (Playwright) por: ativação + TOTP + recovery codes, criação de integração de agente de IA com segredo exibido uma vez, webhook de teste entregue e histórico de tentativas, rastreabilidade
 (filtros, detalhe, máscara, exportação CSV), usuários, sessões, documentação da API, foco/teclado, layout a 390 px e “Sair de tudo”, além de uma varredura **axe-core** (WCAG 2.0/2.1 A/AA) em cada tela
 (0 violações sérias/críticas) e ausência de erros no console. Playwright/axe são instalados temporariamente (não são dependências do projeto). O E2E ainda não roda no CI (exige o stack completo).
 

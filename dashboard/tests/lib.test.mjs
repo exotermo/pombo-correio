@@ -60,8 +60,8 @@ test("audit filters map dates to a half-open ISO range", () => {
 });
 
 test("oauth example never embeds a real secret", () => {
-  const text = oauthCurlExample("https://api.example.com/", "hermes-abc");
-  assert.match(text, /hermes-abc:\$CLIENT_SECRET/);
+  const text = oauthCurlExample("https://api.example.com/", "agente-abc");
+  assert.match(text, /agente-abc:\$CLIENT_SECRET/);
   assert.match(text, /https:\/\/api\.example\.com\/oauth\/token/);
   assert.equal(text.includes("//oauth"), false);
 });
