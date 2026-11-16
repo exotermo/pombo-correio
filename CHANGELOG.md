@@ -17,6 +17,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versionamen
   - WhatsApp em dígitos com DDI, SMS em E.164, e-mail em minúsculas.
 - **Aviso de DDI**: o painel avisa quando um número de WhatsApp/SMS parece não ter o 55. Só avisa, nunca corrige.
 
+- **Foto recebida no WhatsApp** (jpeg/png/webp, até 5 MB, legenda vira o texto): o sidecar baixa a imagem e o core
+  guarda (`inbound_attachments`, V16) **só de contato permitido**; o callback v2 leva `message.attachments`
+  (`filename`, `contentType`, `size`, `contentBase64`). Foto sem legenda grava o texto `[imagem]`. O contrato v1 não muda.
+
 ### Corrigido
 - **WhatsApp não enviava** (`failed to reach WhatsApp sidecar`): o `jackson-dataformat-xml` do SDK do Twilio fazia o
   RestClient mandar o corpo em **XML**, e o sidecar respondia 400. Agora o envio declara `application/json`.
@@ -24,6 +28,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versionamen
   não só "failed to reach".
 - **Mensagem recebida com o número em dígitos** (`5541…`), também quando vem de conta LID (`remoteJidAlt`/`senderPn`). O
   contato criado por mensagem recebida é o mesmo usado no envio.
+- **Sidecar reiniciado ficava sem WhatsApp:** a sessão vive só na memória, e o canal seguia `CONNECTED` no core sem
+  receber nem enviar nada (e o detalhe do canal dava 500 `session not found`). Agora, ao subir, o sidecar reabre as sessões
+  já pareadas (`creds.json` com `me` no volume de sessões), sem QR novo.
 
 ## [Não lançado] — Preparação SaaS (multi-tenant, sem billing)
 

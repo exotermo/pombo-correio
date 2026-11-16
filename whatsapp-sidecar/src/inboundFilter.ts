@@ -1,16 +1,22 @@
 import type { WAMessage } from "baileys";
+import type { InboundAttachmentPayload } from "./coreWebhook.js";
 
 export interface InboundEvent {
   externalMessageId: string;
   from: string;
   text: string;
+  // a photo to download (the bytes are fetched by the session, not here — this stays a pure function)
+  image?: { mimetype: string; fileLength: number };
 }
+
+export const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 // Decides whether a raw Baileys message should be forwarded to messaging-core, and extracts
 // the minimal fields needed to do so. Kept as a pure function (no I/O) so it's unit-testable
 // without a real Baileys socket. Deliberately conservative for this slice: only plain
-// individual-chat text messages are forwarded — no media, no groups, no status updates —
-// until there's an explicit decision to support them.
+// individual-chat text messages and photos (jpeg/png/webp, caption as text) are forwarded — no other media, no groups,
+// no status updates — until there's an explicit decision to support them.
 export function parseInboundMessage(message: WAMessage): InboundEvent | null {
   if (message.key.fromMe) return null;
 
@@ -22,10 +28,16 @@ export function parseInboundMessage(message: WAMessage): InboundEvent | null {
   const messageId = message.key.id;
   if (!messageId) return null;
 
-  const text = message.message?.conversation ?? message.message?.extendedTextMessage?.text;
-  if (!text) return null;
+  const img = message.message?.imageMessage;
+  const text = message.message?.conversation ?? message.message?.extendedTextMessage?.text ?? img?.caption ?? "";
+  const image = img && img.mimetype && IMAGE_TYPES.has(img.mimetype.split(";")[0].trim())
+    ? { mimetype: img.mimetype.split(";")[0].trim(), fileLength: Number(img.fileLength ?? 0) }
+    : undefined;
+  if (!text && !image) return null;
 
-  return { externalMessageId: messageId, from: remetente(message.key as Record<string, unknown>, remoteJid), text };
+  const event: InboundEvent = { externalMessageId: messageId, from: remetente(message.key as Record<string, unknown>, remoteJid), text };
+  if (image) event.image = image;
+  return event;
 }
 
 // The sender as the same identifier consumers use to send: the phone number in digits (5541…), so the contact created
@@ -55,5 +67,25 @@ export async function resolverLid(from: string, buscarPn: (lid: string) => Promi
     return digitosDoJid(await buscarPn(from)) ?? from;
   } catch {
     return from;
+  }
+}
+
+// Downloads the photo of an inbound message (at most MAX_IMAGE_BYTES). Too big or a failed download → no attachment,
+// the caption still goes through. Logs only the channel/message ids — never the JID, caption or bytes.
+export async function baixarImagem(parsed: InboundEvent, download: () => Promise<Buffer>, channelIdentityId: string): Promise<InboundAttachmentPayload[]> {
+  if (!parsed.image) return [];
+  if (parsed.image.fileLength > MAX_IMAGE_BYTES) {
+    console.error(`inbound image [${channelIdentityId}/${parsed.externalMessageId}] skipped: larger than ${MAX_IMAGE_BYTES} bytes`);
+    return [];
+  }
+  try {
+    const bytes = await download();
+    if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) return [];
+    const ext = parsed.image.mimetype === "image/png" ? "png" : parsed.image.mimetype === "image/webp" ? "webp" : "jpg";
+    return [{ filename: `whatsapp-${parsed.externalMessageId}.${ext}`.replace(/[^A-Za-z0-9._-]/g, "_"), contentType: parsed.image.mimetype,
+      contentBase64: bytes.toString("base64") }];
+  } catch (error) {
+    console.error(`inbound image [${channelIdentityId}/${parsed.externalMessageId}] download failed:`, error instanceof Error ? error.message : "unknown error");
+    return [];
   }
 }

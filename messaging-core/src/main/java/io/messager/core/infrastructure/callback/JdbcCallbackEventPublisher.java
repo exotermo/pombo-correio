@@ -48,8 +48,14 @@ public class JdbcCallbackEventPublisher implements CallbackEventPublisher {
     }
 
     @Override
-    @Transactional
     public void publishInboundMessage(ChannelIdentity channel, Contact contact, InboundMessage message) {
+        publishInboundMessage(channel, contact, message, List.of());
+    }
+
+    @Override
+    @Transactional
+    public void publishInboundMessage(ChannelIdentity channel, Contact contact, InboundMessage message,
+                                      List<io.messager.core.domain.InboundAttachment> attachments) {
         var tenantId = channel.tenantId();
         List<CallbackSubscription> subs = subscriptions.findByTenantId(tenantId);
         if (subs.isEmpty()) return;
@@ -58,14 +64,14 @@ public class JdbcCallbackEventPublisher implements CallbackEventPublisher {
         String requestId = RequestMetadata.requestId();
         // The persisted event carries references, not the message text (that stays in inbound_messages).
         jdbc.update("INSERT INTO messaging_core.domain_events (id, tenant_id, event_type, payload, request_id, created_at) VALUES (?,?,?,?,?,?)",
-            eventId, tenantId.value(), EVENT_TYPE, write(envelope(eventId, tenantId.value(), null, requestId, channel, contact, message, false)), requestId,
+            eventId, tenantId.value(), EVENT_TYPE, write(envelope(eventId, tenantId.value(), null, requestId, channel, contact, message, false, List.of())), requestId,
             Timestamp.from(message.receivedAt()));
 
         for (CallbackSubscription subscription : subs) {
             if (subscription.integrationId() != null && !integrationMayReceive(subscription)) continue;
             boolean v2 = subscription.contractVersion() >= 2;
             String payload = v2
-                ? write(envelope(eventId, tenantId.value(), subscription.integrationId(), requestId, channel, contact, message, true))
+                ? write(envelope(eventId, tenantId.value(), subscription.integrationId(), requestId, channel, contact, message, true, attachments))
                 : write(legacy(channel, contact, message));
             deliveries.insertIfAbsent(CallbackDelivery.pending(subscription.id(), v2 ? EVENT_TYPE : LEGACY_TYPE, payload, eventId, requestId, retryPolicy.maxAttempts()));
         }
@@ -78,8 +84,9 @@ public class JdbcCallbackEventPublisher implements CallbackEventPublisher {
             .orElse(false);
     }
 
-    private static Map<String, Object> envelope(UUID eventId, UUID tenantId, UUID integrationId, String requestId, ChannelIdentity channel, Contact contact,
-                                                InboundMessage message, boolean includeText) {
+    static Map<String, Object> envelope(UUID eventId, UUID tenantId, UUID integrationId, String requestId, ChannelIdentity channel, Contact contact,
+                                                InboundMessage message, boolean includeText,
+                                                List<io.messager.core.domain.InboundAttachment> attachments) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("eventId", eventId.toString());
         body.put("eventType", EVENT_TYPE);
@@ -91,6 +98,12 @@ public class JdbcCallbackEventPublisher implements CallbackEventPublisher {
         Map<String, Object> msg = new LinkedHashMap<>();
         msg.put("id", message.id().value().toString());
         if (includeText) msg.put("text", message.content());
+        // the images travel inline (base64) only in the delivered body; the persisted domain event never holds content
+        if (includeText && attachments != null && !attachments.isEmpty()) {
+            msg.put("attachments", attachments.stream().map(a -> Map.of(
+                "filename", a.filename(), "contentType", a.contentType(), "size", a.content().length,
+                "contentBase64", java.util.Base64.getEncoder().encodeToString(a.content()))).toList());
+        }
         msg.put("receivedAt", message.receivedAt().toString());
         body.put("message", msg);
         return body;

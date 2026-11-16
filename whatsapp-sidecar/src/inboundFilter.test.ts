@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { WAMessage } from "baileys";
-import { parseInboundMessage, resolverLid } from "./inboundFilter.js";
+import { baixarImagem, MAX_IMAGE_BYTES, parseInboundMessage, resolverLid } from "./inboundFilter.js";
 
 function makeMessage(overrides: Partial<WAMessage>): WAMessage {
   return {
@@ -68,4 +68,34 @@ test("LID without phone in the message is resolved through Baileys' LID table", 
   assert.equal(await resolverLid("247081650405618@lid", async () => null), "247081650405618@lid");
   assert.equal(await resolverLid("247081650405618@lid", async () => { throw new Error("store fechado"); }), "247081650405618@lid");
   assert.equal(await resolverLid("554184450529", async () => "x"), "554184450529");
+});
+
+test("foto com legenda vira texto + imagem a baixar", () => {
+  const parsed = parseInboundMessage(makeMessage({
+    message: { imageMessage: { mimetype: "image/jpeg", caption: "tela travou", fileLength: 1234 } },
+  } as Partial<WAMessage>));
+  assert.equal(parsed?.text, "tela travou");
+  assert.deepEqual(parsed?.image, { mimetype: "image/jpeg", fileLength: 1234 });
+});
+
+test("foto sem legenda passa; outro tipo de mídia não", () => {
+  const foto = parseInboundMessage(makeMessage({ message: { imageMessage: { mimetype: "image/png" } } } as Partial<WAMessage>));
+  assert.equal(foto?.text, "");
+  assert.equal(foto?.image?.mimetype, "image/png");
+  assert.equal(parseInboundMessage(makeMessage({ message: { imageMessage: { mimetype: "image/gif" } } } as Partial<WAMessage>)), null);
+  assert.equal(parseInboundMessage(makeMessage({ message: { audioMessage: { mimetype: "audio/ogg" } } } as Partial<WAMessage>)), null);
+});
+
+test("baixarImagem respeita o limite e não derruba a mensagem se o download falhar", async () => {
+  const base = { externalMessageId: "wamid-9", from: "5541", text: "" };
+  const ok = await baixarImagem({ ...base, image: { mimetype: "image/jpeg", fileLength: 3 } }, async () => Buffer.from([1, 2, 3]), "ch");
+  assert.deepEqual(ok, [{ filename: "whatsapp-wamid-9.jpg", contentType: "image/jpeg", contentBase64: "AQID" }]);
+  let chamou = false;
+  const grande = await baixarImagem({ ...base, image: { mimetype: "image/jpeg", fileLength: MAX_IMAGE_BYTES + 1 } },
+    async () => { chamou = true; return Buffer.from([1]); }, "ch");
+  assert.deepEqual(grande, []);
+  assert.equal(chamou, false);
+  const falhou = await baixarImagem({ ...base, image: { mimetype: "image/png", fileLength: 3 } }, async () => { throw new Error("x"); }, "ch");
+  assert.deepEqual(falhou, []);
+  assert.deepEqual(await baixarImagem(base, async () => Buffer.from([1]), "ch"), []);
 });

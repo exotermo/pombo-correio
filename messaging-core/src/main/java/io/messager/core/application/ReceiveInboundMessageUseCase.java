@@ -14,6 +14,7 @@ public class ReceiveInboundMessageUseCase {
     private final CallbackEventPublisher callbackEvents;
     private final ContactScopeRepository scopes;
     private OperationalEvents events = OperationalEvents.NOOP;
+    private InboundAttachmentRepository attachments = InboundAttachmentRepository.NONE;
 
     public ReceiveInboundMessageUseCase(ChannelIdentityRepository channels, ContactRepository contacts,
                                          ConversationRepository conversations, InboundMessageRepository inboundMessages,
@@ -27,6 +28,7 @@ public class ReceiveInboundMessageUseCase {
     }
 
     public ReceiveInboundMessageUseCase withEvents(OperationalEvents events) { this.events = events; return this; }
+    public ReceiveInboundMessageUseCase withAttachments(InboundAttachmentRepository attachments) { this.attachments = attachments; return this; }
 
     public Result receive(ChannelIdentityId channelIdentityId, String externalMessageId, String senderExternalId, String content) {
         return receive(channelIdentityId,externalMessageId,senderExternalId,content,true);
@@ -34,6 +36,16 @@ public class ReceiveInboundMessageUseCase {
 
     public Result receive(ChannelIdentityId channelIdentityId, String externalMessageId, String senderExternalId,
                           String content, boolean publishCallbacks) {
+        return receive(channelIdentityId, externalMessageId, senderExternalId, content, java.util.List.of(), publishCallbacks);
+    }
+
+    // Images (WhatsApp photos) ride along with the message. Their bytes are stored and forwarded ONLY for a contact the
+    // tenant has allowed — a blocked contact's media never reaches the database or any callback.
+    public Result receive(ChannelIdentityId channelIdentityId, String externalMessageId, String senderExternalId,
+                          String content, java.util.List<InboundAttachment> files, boolean publishCallbacks) {
+        java.util.List<InboundAttachment> received = files == null ? java.util.List.of() : files;
+        InboundAttachment.validate(received);
+        if ((content == null || content.isBlank()) && !received.isEmpty()) content = InboundAttachment.NO_CAPTION;
         ChannelIdentity channel = channels.findById(channelIdentityId).orElseThrow(ChannelNotFoundException::new);
         if (channel.status() != ChannelStatus.CONNECTED) {
             throw new ChannelNotConnectedException(channel.status());
@@ -45,13 +57,15 @@ public class ReceiveInboundMessageUseCase {
             InboundMessage.receive(conversation.id(), externalMessageId, content));
 
         if (result.inserted()) events.messageReceived(channel.channelType().name());
+        java.util.List<InboundAttachment> kept = result.inserted() && contact.allowed() ? received : java.util.List.of();
+        if (!kept.isEmpty()) attachments.saveAll(result.message().id(), kept);
 
         // Only a genuinely fresh message from an allowed contact fires a callback — a
         // redelivered duplicate must not notify the tenant twice for the same event, and a
         // contact the tenant hasn't allowed yet (W8) is persisted for audit but stays silent
         // until the tenant opts in via POST /api/v1/contacts/{id}/allow.
         if (publishCallbacks && result.inserted() && contact.allowed() && scopes.find(contact.id(), channel.tenantId()).contains(ContactScope.AUTOMATION_INBOUND)) {
-            callbackEvents.publishInboundMessage(channel, contact, result.message());
+            callbackEvents.publishInboundMessage(channel, contact, result.message(), kept);
         }
 
         return new Result(true, !result.inserted(), result.message());

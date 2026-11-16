@@ -1,12 +1,13 @@
 import path from "node:path";
 import QRCode from "qrcode";
 import makeWASocket, {
+  downloadMediaMessage,
   useMultiFileAuthState,
   DisconnectReason,
   type WASocket,
 } from "baileys";
 import { onConnectionChange, onInboundMessage } from "./coreWebhook.js";
-import { parseInboundMessage, resolverLid } from "./inboundFilter.js";
+import { baixarImagem, parseInboundMessage, resolverLid } from "./inboundFilter.js";
 
 export type SessionStatus = "PENDING_PAIRING" | "CONNECTED" | "DISCONNECTED";
 
@@ -61,7 +62,10 @@ export async function startSession(channelIdentityId: string): Promise<void> {
     for (const message of messages) {
       const parsed = parseInboundMessage(message);
       if (!parsed) continue;
-      const event = { ...parsed, from: await resolverLid(parsed.from, (lid) => sock.signalRepository.lidMapping.getPNForLID(lid)) };
+      const from = await resolverLid(parsed.from, (lid) => sock.signalRepository.lidMapping.getPNForLID(lid));
+      const attachments = await baixarImagem(parsed, () => downloadMediaMessage(message, "buffer", {}), channelIdentityId);
+      if (!parsed.text && attachments.length === 0) continue; // a photo we could not keep and no caption: nothing to forward
+      const event = { externalMessageId: parsed.externalMessageId, from, text: parsed.text, ...(attachments.length ? { attachments } : {}) };
       // await'd deliberately: a failed delivery here is logged (sanitized — see
       // coreWebhook.postToCore, which never prints token/JID/text) and swallowed, not
       // retried in-process. There is no in-memory retry queue in this slice; a lost webhook
@@ -109,3 +113,4 @@ export async function sendMessage(channelIdentityId: string, to: string, text: s
   }
   return firstId as string;
 }
+

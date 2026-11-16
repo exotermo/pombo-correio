@@ -58,9 +58,14 @@ public class InternalWhatsAppController {
         ChannelIdentity identity = channels.findById(channelIdentityId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (identity.channelType() != ChannelType.WHATSAPP) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "channel is not a WhatsApp channel");
 
+        java.util.List<io.messager.core.domain.InboundAttachment> files = attachments(request);
+        if ((request.text() == null || request.text().isBlank()) && files.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "text or attachment is required");
+        }
+
         ReceiveInboundMessageUseCase.Result result;
         try {
-            result = receiveInboundMessage.receive(channelIdentityId, request.externalMessageId(), request.from(), request.text());
+            result = receiveInboundMessage.receive(channelIdentityId, request.externalMessageId(), request.from(), request.text(), files, true);
         } catch (ReceiveInboundMessageUseCase.ChannelNotFoundException exception) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "channel not found");
         } catch (ReceiveInboundMessageUseCase.ChannelTypeMismatchException exception) {
@@ -75,6 +80,19 @@ public class InternalWhatsAppController {
         }
 
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(new InboundMessageResponse(result.duplicate()));
+    }
+
+    // Images only, small, at most 3 — anything else is a sidecar bug or an abuse attempt and is refused as a whole.
+    private static java.util.List<io.messager.core.domain.InboundAttachment> attachments(InboundMessageRequest request) {
+        if (request.attachments() == null || request.attachments().isEmpty()) return java.util.List.of();
+        try {
+            var files = request.attachments().stream().map(a -> new io.messager.core.domain.InboundAttachment(
+                a.filename(), a.contentType(), java.util.Base64.getDecoder().decode(a.contentBase64() == null ? "" : a.contentBase64()))).toList();
+            io.messager.core.domain.InboundAttachment.validate(files);
+            return files;
+        } catch (IllegalArgumentException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid attachment");
+        }
     }
 
     private void requireInternalToken(String token) {
@@ -101,8 +119,11 @@ public class InternalWhatsAppController {
         @NotBlank String channelIdentityId,
         @NotBlank @Size(max = 255) String externalMessageId,
         @NotBlank @Size(max = 255) String from,
-        @NotBlank @Size(max = 16_000) String text
+        @Size(max = 16_000) String text,
+        @Size(max = 3) java.util.List<InboundAttachmentRequest> attachments
     ) { }
+
+    public record InboundAttachmentRequest(@Size(max = 255) String filename, String contentType, String contentBase64) { }
 
     public record InboundMessageResponse(boolean duplicate) { }
 }

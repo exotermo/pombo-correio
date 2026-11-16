@@ -48,6 +48,9 @@ export function onConnectionChange(channelIdentityId: string, status: "CONNECTED
   return postToCore("/internal/whatsapp/connection-events", { channelIdentityId, status, phoneNumber }, channelIdentityId);
 }
 
-export function onInboundMessage(channelIdentityId: string, message: { externalMessageId: string; from: string; text: string }): Promise<void> {
+export interface InboundAttachmentPayload { filename: string; contentType: string; contentBase64: string }
+
+export function onInboundMessage(channelIdentityId: string,
+                                 message: { externalMessageId: string; from: string; text: string; attachments?: InboundAttachmentPayload[] }): Promise<void> {
   return postToCore("/internal/whatsapp/inbound-messages", { channelIdentityId, ...message }, `${channelIdentityId}/${message.externalMessageId}`);
 }

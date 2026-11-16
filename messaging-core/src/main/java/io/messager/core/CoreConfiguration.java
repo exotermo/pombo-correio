@@ -45,8 +45,9 @@ public class CoreConfiguration {
     @Bean
     ReceiveInboundMessageUseCase receiveInboundMessageUseCase(ChannelIdentityRepository channels, ContactRepository contacts,
                                                                 ConversationRepository conversations, InboundMessageRepository inboundMessages,
-                                                                CallbackEventPublisher callbackEvents, ContactScopeRepository scopes, OperationalEvents events) {
-        return new ReceiveInboundMessageUseCase(channels, contacts, conversations, inboundMessages, callbackEvents, scopes).withEvents(events);
+                                                                CallbackEventPublisher callbackEvents, ContactScopeRepository scopes, OperationalEvents events,
+                                                                io.messager.core.application.InboundAttachmentRepository inboundAttachments) {
+        return new ReceiveInboundMessageUseCase(channels, contacts, conversations, inboundMessages, callbackEvents, scopes).withEvents(events).withAttachments(inboundAttachments);
     }
 
     @Bean
