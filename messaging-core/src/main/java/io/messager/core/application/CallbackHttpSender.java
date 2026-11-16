@@ -1,9 +1,10 @@
 package io.messager.core.application;
 
 /**
- * Delivers one webhook attempt over HTTP. Implementations must apply strict timeouts, never follow redirects,
- * never read or return the response body, and throw {@link SendFailedException} (with a sanitized message) on
- * anything but a 2xx.
+ * Delivers one webhook attempt over HTTP. Implementations must apply strict timeouts, never follow redirects, and throw
+ * {@link SendFailedException} (with a sanitized message) on anything but a 2xx. The response body is discarded, EXCEPT
+ * for a 2xx answer to a v2 MESSAGE_RECEIVED: then at most {@link #MAX_REPLY_BODY} bytes are returned in
+ * {@link Result#body()} (the consumer may ask for an immediate reply to the sender — see OfflineNoticeService#reply).
  */
 public interface CallbackHttpSender {
     Result send(Request request);
@@ -11,7 +12,12 @@ public interface CallbackHttpSender {
     record Request(String url, String secret, String payload, String webhookId, int attempt, long timestampSeconds,
                    String requestId, int contractVersion, String eventType) { }
 
-    record Result(int statusCode, long durationMs) { }
+    int MAX_REPLY_BODY = 4096;
+
+    /** {@code body}: only for a 2xx answer to a v2 MESSAGE_RECEIVED (bounded); null otherwise. */
+    record Result(int statusCode, long durationMs, String body) {
+        public Result(int statusCode, long durationMs) { this(statusCode, durationMs, null); }
+    }
 
     enum Outcome { HTTP_ERROR, TIMEOUT, NETWORK_ERROR, BLOCKED }
 

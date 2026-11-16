@@ -15,7 +15,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Sends one signed webhook attempt. Redirects are never followed (SSRF), connect/read timeouts are strict, the
- * destination is re-validated at send time (DNS rebinding) and the response body is discarded unread. The
+ * destination is re-validated at send time (DNS rebinding) and the response body is discarded unread — except a 2xx
+ * answer to a v2 MESSAGE_RECEIVED, of which at most {@link CallbackHttpSender#MAX_REPLY_BODY} bytes are kept. The
  * signature covers the exact bytes sent. Failure messages contain the status or outcome only — never the URL or body.
  */
 @Component
@@ -49,10 +50,18 @@ public class RestClientCallbackHttpSender implements CallbackHttpSender {
                 .header("X-Webhook-Event", request.eventType())
                 .header("X-Signature", WebhookSignature.sign(request.secret(), request.timestampSeconds(), request.payload(), request.contractVersion()))
                 .POST(HttpRequest.BodyPublishers.ofString(request.payload()));
-            HttpResponse<Void> response = client.send(builder.build(), HttpResponse.BodyHandlers.discarding());
+            boolean mayReply = request.contractVersion() >= 2 && "MESSAGE_RECEIVED".equals(request.eventType());
+            HttpResponse<java.io.InputStream> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
             int status = response.statusCode();
+            String body = null;
+            try (java.io.InputStream in = response.body()) {
+                if (mayReply && status >= 200 && status < 300) {
+                    byte[] bytes = in.readNBytes(MAX_REPLY_BODY);
+                    body = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+                }
+            }
             long duration = elapsed(started);
-            if (status >= 200 && status < 300) return new Result(status, duration);
+            if (status >= 200 && status < 300) return new Result(status, duration, body);
             throw new SendFailedException("receiver answered HTTP " + status, Outcome.HTTP_ERROR, status, duration);
         } catch (SendFailedException e) {
             throw e;

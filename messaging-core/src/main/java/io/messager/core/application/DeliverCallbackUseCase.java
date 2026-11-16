@@ -67,6 +67,7 @@ public class DeliverCallbackUseCase {
             deliveries.markDone(jobId, result.statusCode());
             subscriptions.recordSuccess(subscription.id());
             events.webhookDelivery("success");
+            if (offlineNotices != null && result.body() != null) offlineNotices.reply(subscription, delivery, result.body());
         } catch (CallbackHttpSender.SendFailedException failure) {
             handleFailure(delivery, subscription, attemptNo, started, requestId, failure);
         } finally {

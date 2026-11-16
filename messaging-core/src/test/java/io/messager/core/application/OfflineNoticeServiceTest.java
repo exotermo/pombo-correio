@@ -53,4 +53,26 @@ class OfflineNoticeServiceTest {
         when(send.sendIdempotent(any(), any(), any(), any(), any(), anyBoolean())).thenThrow(new RuntimeException("canal fora"));
         org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> service.notify(sub, delivery, OfflineNoticeService.Kind.FIRST_FAILURE));
     }
+
+    @Test
+    void replyDoConsumidorVaiSoParaQuemMandou() {
+        service.reply(sub, delivery, "{\"status\":\"aceito\",\"reply\":\"⏳ Aguarde\"}");
+        verify(send).sendIdempotent(eq(tenant), eq(new ChannelIdentityId(channel)), eq("554188601100"), eq("⏳ Aguarde"),
+            eq("callback-reply:" + delivery.id().value()), eq(false));
+    }
+
+    @Test
+    void semReplyOuCorpoEstranhoNaoFazNada() {
+        service.reply(sub, delivery, "{\"status\":\"aceito\"}");
+        service.reply(sub, delivery, "não é json");
+        service.reply(sub, delivery, null);
+        service.reply(sub, CallbackDelivery.pending(sub.id(), "WEBHOOK_TEST", "{}"), "{\"reply\":\"x\"}");
+        verifyNoInteractions(send);
+    }
+
+    @Test
+    void replyLongoECortado() {
+        service.reply(sub, delivery, "{\"reply\":\"" + "a".repeat(5000) + "\"}");
+        verify(send).sendIdempotent(any(), any(), any(), argThat(t -> t.length() == OfflineNoticeService.MAX_REPLY), any(), anyBoolean());
+    }
 }
