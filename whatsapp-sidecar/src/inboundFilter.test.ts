@@ -30,7 +30,7 @@ test("valid plain text is forwarded", () => {
   const message = makeMessage({});
   assert.deepEqual(parseInboundMessage(message), {
     externalMessageId: "wamid-1",
-    from: "5511888888888@s.whatsapp.net",
+    from: "5511888888888",
     text: "oi",
   });
 });
@@ -39,7 +39,7 @@ test("valid extendedTextMessage text is forwarded", () => {
   const message = makeMessage({ message: { extendedTextMessage: { text: "tudo bem?" } } });
   assert.deepEqual(parseInboundMessage(message), {
     externalMessageId: "wamid-1",
-    from: "5511888888888@s.whatsapp.net",
+    from: "5511888888888",
     text: "tudo bem?",
   });
 });
@@ -52,4 +52,13 @@ test("message with no text is ignored", () => {
 test("message with no message.key.id is ignored", () => {
   const message = makeMessage({ key: { fromMe: false, remoteJid: "5511888888888@s.whatsapp.net" } });
   assert.equal(parseInboundMessage(message), null);
+});
+
+test("LID sender becomes the real number when Baileys gives it", () => {
+  const message = makeMessage({ key: { fromMe: false, remoteJid: "42237060739264@lid", id: "wamid-2", remoteJidAlt: "554184450529@s.whatsapp.net" } as never });
+  assert.equal(parseInboundMessage(message)?.from, "554184450529");
+  const antigo = makeMessage({ key: { fromMe: false, remoteJid: "42237060739264@lid", id: "wamid-3", senderPn: "554184450529@s.whatsapp.net" } as never });
+  assert.equal(parseInboundMessage(antigo)?.from, "554184450529");
+  const semNumero = makeMessage({ key: { fromMe: false, remoteJid: "42237060739264@lid", id: "wamid-4" } });
+  assert.equal(parseInboundMessage(semNumero)?.from, "42237060739264@lid");
 });

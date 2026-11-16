@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { phoneWarning } from "../lib/phone";
 import { cancelChannel, createChannel, getChannel, listChannels, type Channel, type ChannelType } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { can } from "../lib/permissions";
@@ -146,6 +147,8 @@ export function ChannelsPage() {
           <input type={field.secret ? "password" : "text"} autoComplete="off" value={config[field.key] ?? ""}
             onChange={(event) => setConfig((previous) => ({ ...previous, [field.key]: event.target.value }))}
             placeholder={field.placeholder} maxLength={2048} />
+          {field.key === "fromNumber" && phoneWarning(config.fromNumber ?? "", "SMS") &&
+            <span className="warning" role="status">⚠️ {phoneWarning(config.fromNumber ?? "", "SMS")}</span>}
         </label>)}
         {channelType === "EMAIL" && <><label>Segurança SMTP<select value={config.smtpSecurity ?? "STARTTLS"} onChange={(event) => setConfig((previous) => ({ ...previous, smtpSecurity: event.target.value }))}>
           <option value="STARTTLS">STARTTLS obrigatório</option><option value="SSL">TLS direto</option><option value="NONE">Sem TLS (apenas teste local)</option>

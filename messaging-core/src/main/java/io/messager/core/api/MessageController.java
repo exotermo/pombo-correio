@@ -4,6 +4,7 @@ import io.messager.core.application.ApiProblem;
 import io.messager.core.application.InboundMessageRepository;
 import io.messager.core.application.OutboundMessageRepository;
 import io.messager.core.application.SendMessageUseCase;
+import io.messager.core.domain.OutboundRichContent;
 import io.messager.core.domain.ChannelIdentityId;
 import io.messager.core.domain.OutboundMessage;
 import io.messager.core.domain.OutboundMessageId;
@@ -63,9 +64,13 @@ public class MessageController {
                                                 @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         TenantId tenantId = TokenClaims.tenant(jwt);
         String key = resolveKey(idempotencyKey, request.clientMessageId());
-        var result = sendMessage.sendIdempotent(tenantId, new ChannelIdentityId(request.channelIdentityId()), request.to(), request.text(), key, Permissions.isIntegration(jwt));
+        OutboundRichContent rich = request.rich();
+        var result = sendMessage.sendIdempotent(tenantId, new ChannelIdentityId(request.channelIdentityId()), request.to(), request.text(), key,
+            Permissions.isIntegration(jwt), rich);
         if (!result.replayed())
-            audit.record(jwt, "MESSAGE_SEND_REQUESTED", "MESSAGE", result.message().id().value(), "Outbound message queued on channel " + request.channelIdentityId() + " (" + request.text().length() + " chars)");
+            audit.record(jwt, "MESSAGE_SEND_REQUESTED", "MESSAGE", result.message().id().value(), "Outbound message queued on channel " + request.channelIdentityId()
+                + " (" + request.text().length() + " chars" + (rich.isEmpty() ? "" : ", rich: subject=" + (rich.subject() != null)
+                + " html=" + (rich.html() != null) + " files=" + rich.attachments().size()) + ")");
         var response = ResponseEntity.status(HttpStatus.ACCEPTED);
         if (result.replayed()) response.header("Idempotency-Replayed", "true");
         return response.body(MessageResponse.from(result.message()));
@@ -109,7 +114,33 @@ public class MessageController {
 
     public record SendMessageRequest(@NotNull UUID channelIdentityId, @NotBlank @Size(max = 255) String to,
                                       @NotBlank @Size(max = 16_000) String text,
-                                      @Size(max = 255) String clientMessageId) { }
+                                      @Size(max = 255) String clientMessageId,
+                                      @Size(max = 998) String subject,
+                                      @Size(max = 500_000) String html,
+                                      @Size(max = OutboundRichContent.MAX_ATTACHMENTS) List<@Valid AttachmentRequest> attachments) {
+        public SendMessageRequest(UUID channelIdentityId, String to, String text, String clientMessageId) {
+            this(channelIdentityId, to, text, clientMessageId, null, null, null);
+        }
+
+        /** Subject/HTML/files as a domain object. Bad base64, type or size → 400 validation_error. */
+        OutboundRichContent rich() {
+            List<OutboundRichContent.Attachment> files = new java.util.ArrayList<>();
+            if (attachments != null) {
+                for (AttachmentRequest a : attachments) {
+                    byte[] content;
+                    try { content = java.util.Base64.getDecoder().decode(a.contentBase64()); }
+                    catch (IllegalArgumentException e) { throw new ApiProblem(HttpStatus.BAD_REQUEST, "validation_error", "attachment contentBase64 is not valid base64"); }
+                    try { files.add(new OutboundRichContent.Attachment(a.filename(), a.contentType(), content)); }
+                    catch (IllegalArgumentException e) { throw new ApiProblem(HttpStatus.BAD_REQUEST, "validation_error", e.getMessage()); }
+                }
+            }
+            try { return new OutboundRichContent(subject, html, files); }
+            catch (IllegalArgumentException e) { throw new ApiProblem(HttpStatus.BAD_REQUEST, "validation_error", e.getMessage()); }
+        }
+    }
+
+    public record AttachmentRequest(@NotBlank @Size(max = 200) String filename, @NotBlank @Size(max = 100) String contentType,
+                                    @NotBlank String contentBase64) { }
 
     public record MessageResponse(String id, String status, String externalMessageId) {
         static MessageResponse from(OutboundMessage message) {

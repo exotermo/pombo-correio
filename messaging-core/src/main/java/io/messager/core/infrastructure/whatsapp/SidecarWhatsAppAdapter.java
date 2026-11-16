@@ -44,16 +44,50 @@ public class SidecarWhatsAppAdapter implements ChannelAdapter {
     }
 
     @Override public String sendMessage(ChannelIdentityId id, String to, String text) {
+        return sendMessage(id, to, text, io.messager.core.domain.OutboundRichContent.NONE);
+    }
+
+    /**
+     * Text, or documents (the text as the caption of the first). Content-Type is explicit: the Twilio SDK brings
+     * jackson-dataformat-xml, and a bare RestClient would serialize the Map as XML, which the sidecar rejects (400).
+     */
+    @Override public String sendMessage(ChannelIdentityId id, String to, String text, io.messager.core.domain.OutboundRichContent rich) {
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("to", to);
+        body.put("text", text);
+        if (rich != null && !rich.attachments().isEmpty()) {
+            body.put("attachments", rich.attachments().stream().map(a -> Map.of(
+                "filename", a.filename(), "mimetype", a.contentType(),
+                "contentBase64", java.util.Base64.getEncoder().encodeToString(a.content()))).toList());
+        }
         Map<?, ?> response;
         try {
             response = client.post().uri("/sessions/{id}/messages", id.value())
-                .body(Map.of("to", to, "text", text)).retrieve().body(Map.class);
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .body(body).retrieve().body(Map.class);
+        } catch (org.springframework.web.client.RestClientResponseException exception) {
+            // keep the cause: the sidecar's {"error": "..."} says why (session not connected, bad request, ...)
+            throw new SendFailedException("WhatsApp sidecar answered HTTP " + exception.getStatusCode().value()
+                + sidecarError(exception.getResponseBodyAsString()), exception);
         } catch (RuntimeException exception) {
-            throw new SendFailedException("failed to reach WhatsApp sidecar", exception);
+            throw new SendFailedException("failed to reach WhatsApp sidecar (" + exception.getClass().getSimpleName() + ")", exception);
         }
         if (response == null || !(response.get("externalMessageId") instanceof String externalMessageId)) {
             throw new SendFailedException("sidecar returned no externalMessageId");
         }
         return externalMessageId;
+    }
+
+    /** ": <error>" from the sidecar's JSON body, trimmed; empty when there is none. */
+    static String sidecarError(String body) {
+        if (body == null || body.isBlank()) return "";
+        try {
+            String error = new com.fasterxml.jackson.databind.ObjectMapper().readTree(body).path("error").asText("");
+            if (error.isBlank()) return "";
+            error = error.replaceAll("[\\p{Cntrl}]", " ");
+            return ": " + (error.length() > 200 ? error.substring(0, 200) : error);
+        } catch (Exception e) {
+            return "";
+        }
     }
 }

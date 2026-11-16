@@ -238,7 +238,9 @@ th { color: var(--text); font-weight: 500; }
 .channel-telegram { background: #e1f2ff; color: #1e70a7; }
 .channel-discord { background: #eae9ff; color: #5554a8; }
 .channel-email { background: #fff0df; color: #a96818; }
-.inline-form { display: flex; gap: 10px; margin-bottom: 18px; }
+.inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 18px; }
+.inline-form > p { flex-basis: 100%; margin: 0; }
+.warning { color: #92400e; background: #fef3c7; border-radius: 6px; padding: 6px 10px; font-size: 0.85rem; display: block; margin-top: 4px; }
 .inline-form input { max-width: 380px; }
 .empty-state { border: 1px dashed var(--border); background: var(--bg-card); border-radius: 14px; padding: 48px; text-align: center; color: var(--text); }
 .group-layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 20px; }

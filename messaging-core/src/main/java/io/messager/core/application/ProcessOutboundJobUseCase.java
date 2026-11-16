@@ -20,6 +20,7 @@ public class ProcessOutboundJobUseCase {
     private final ChannelAdapterRegistry adapters;
     private final String workerId;
     private OperationalEvents events = OperationalEvents.NOOP;
+    private OutboundRichContentRepository richContent;
 
     public ProcessOutboundJobUseCase(OutboundJobRepository jobs, OutboundMessageRepository messages,
                                       ConversationRepository conversations, ContactRepository contacts,
@@ -34,6 +35,8 @@ public class ProcessOutboundJobUseCase {
     }
 
     public ProcessOutboundJobUseCase withEvents(OperationalEvents events) { this.events = events; return this; }
+
+    public ProcessOutboundJobUseCase withRichContent(OutboundRichContentRepository richContent) { this.richContent = richContent; return this; }
 
     public void process(OutboundMessageId jobId) {
         var claimed = jobs.claim(jobId, workerId, LEASE_DURATION);
@@ -75,7 +78,9 @@ public class ProcessOutboundJobUseCase {
         }
 
         try {
-            String externalMessageId = adapters.get(channel.channelType()).sendMessage(channel.id(), contact.externalId(), message.content());
+            OutboundRichContent rich = richContent == null ? OutboundRichContent.NONE
+                : richContent.find(message.id()).orElse(OutboundRichContent.NONE);
+            String externalMessageId = adapters.get(channel.channelType()).sendMessage(channel.id(), contact.externalId(), message.content(), rich);
             messages.update(message.sent(externalMessageId));
             jobs.markDone(jobId);
             events.messageSent(channel.channelType().name());

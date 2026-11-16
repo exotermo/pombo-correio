@@ -51,20 +51,64 @@ public class EmailAdapter implements ChannelAdapter {
         } catch(Exception exception) { throw new EmailUnavailableException(); }
     }
     @Override public String connectedExternalRef(ChannelIdentityId id) { return config(id).address(); }
+    static final String ASSUNTO_PADRAO="Mensagem do Messager";
+
     @Override public String sendMessage(ChannelIdentityId id,String to,String text) {
+        return sendMessage(id,to,text,io.messager.core.domain.OutboundRichContent.NONE);
+    }
+
+    /** Subject (default "Mensagem do Messager"), text + optional HTML alternative, optional attachments. */
+    @Override public String sendMessage(ChannelIdentityId id,String to,String text,io.messager.core.domain.OutboundRichContent rich) {
         Config config=config(id);
         try {
-            InternetAddress recipient=new InternetAddress(to,true);
-            recipient.validate();
-            MimeMessage mail=new MimeMessage(session(config));
-            mail.setFrom(new InternetAddress(config.address()));
-            mail.setRecipient(Message.RecipientType.TO,recipient);
-            mail.setSubject("Mensagem do Messager","UTF-8");
-            mail.setText(text,"UTF-8");
-            mail.saveChanges();
+            MimeMessage mail=compose(session(config),config.address(),to,text,rich);
             try (Transport smtp=transport(config)) { smtp.sendMessage(mail,mail.getAllRecipients()); }
             return mail.getMessageID();
         } catch(Exception exception) { throw new SendFailedException("Email send failed"); }
+    }
+
+    /** Builds the MIME message (no network): plain text, or multipart/alternative text+html, wrapped in multipart/mixed when there are files. */
+    static MimeMessage compose(Session session,String from,String to,String text,io.messager.core.domain.OutboundRichContent rich) throws Exception {
+        var extra=rich==null ? io.messager.core.domain.OutboundRichContent.NONE : rich;
+        InternetAddress recipient=new InternetAddress(to,true);
+        recipient.validate();
+        MimeMessage mail=new MimeMessage(session);
+        mail.setFrom(new InternetAddress(from));
+        mail.setRecipient(Message.RecipientType.TO,recipient);
+        mail.setSubject(extra.subject()==null || extra.subject().isBlank() ? ASSUNTO_PADRAO : extra.subject().replaceAll("[\\r\\n]+"," "),"UTF-8");
+        boolean temHtml=extra.html()!=null && !extra.html().isBlank();
+        if(!temHtml && extra.attachments().isEmpty()) {
+            mail.setText(text,"UTF-8");
+        } else {
+            jakarta.mail.internet.MimeBodyPart corpo=new jakarta.mail.internet.MimeBodyPart();
+            if(temHtml) {
+                jakarta.mail.internet.MimeMultipart alternativa=new jakarta.mail.internet.MimeMultipart("alternative");
+                jakarta.mail.internet.MimeBodyPart textoPlano=new jakarta.mail.internet.MimeBodyPart();
+                textoPlano.setText(text,"UTF-8");
+                jakarta.mail.internet.MimeBodyPart html=new jakarta.mail.internet.MimeBodyPart();
+                html.setContent(extra.html(),"text/html; charset=UTF-8");
+                alternativa.addBodyPart(textoPlano);
+                alternativa.addBodyPart(html);
+                corpo.setContent(alternativa);
+            } else {
+                corpo.setText(text,"UTF-8");
+            }
+            if(extra.attachments().isEmpty()) {
+                mail.setContent((jakarta.mail.internet.MimeMultipart)corpo.getContent());
+            } else {
+                jakarta.mail.internet.MimeMultipart misto=new jakarta.mail.internet.MimeMultipart("mixed");
+                misto.addBodyPart(corpo);
+                for(var a:extra.attachments()) {
+                    jakarta.mail.internet.MimeBodyPart arquivo=new jakarta.mail.internet.MimeBodyPart();
+                    arquivo.setDataHandler(new jakarta.activation.DataHandler(new jakarta.mail.util.ByteArrayDataSource(a.content(),a.contentType())));
+                    arquivo.setFileName(jakarta.mail.internet.MimeUtility.encodeText(a.filename(),"UTF-8",null));
+                    misto.addBodyPart(arquivo);
+                }
+                mail.setContent(misto);
+            }
+        }
+        mail.saveChanges();
+        return mail;
     }
     Config config(ChannelIdentityId id) {
         try { return json.readValue(credentials.find(id).orElseThrow(),Config.class); }

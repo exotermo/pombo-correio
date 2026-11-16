@@ -206,6 +206,13 @@ export function listContacts(token: string): Promise<Contact[]> {
   return request<Contact[]>("/api/v1/contacts", { method: "GET" }, token);
 }
 
+/** Adds a contact before any message (it starts blocked). Existing ones come back as they are. */
+export function createContact(token: string, channelType: string, externalId: string): Promise<Contact> {
+  return request<Contact>("/api/v1/contacts", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channelType, externalId }),
+  }, token);
+}
+
 export function allowContact(token: string, id: string): Promise<Contact> {
   return request<Contact>(`/api/v1/contacts/${id}/allow`, { method: "POST" }, token);
 }

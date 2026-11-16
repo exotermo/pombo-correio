@@ -2,6 +2,29 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado] — Mensagens ricas e contatos
+
+### Adicionado
+- **Mensagens ricas** (V15): `POST /api/v1/messages` aceita `subject`, `html` e `attachments[]`
+  (`{filename, contentType, contentBase64}`).
+  - Limites: até 10 arquivos, 10 MB no total; tipos pdf/png/jpeg/csv.
+  - **E-mail:** assunto, texto + HTML (`multipart/alternative`) e anexos.
+  - **WhatsApp:** os anexos saem como documento, e o texto vira a legenda do primeiro.
+  - Os demais canais recusam com 400.
+  - A idempotência também compara assunto, HTML e arquivos.
+- **Adicionar contato** pelo painel e por `POST /api/v1/contacts` (`contacts:manage`).
+  - O contato entra **bloqueado**.
+  - WhatsApp em dígitos com DDI, SMS em E.164, e-mail em minúsculas.
+- **Aviso de DDI**: o painel avisa quando um número de WhatsApp/SMS parece não ter o 55. Só avisa, nunca corrige.
+
+### Corrigido
+- **WhatsApp não enviava** (`failed to reach WhatsApp sidecar`): o `jackson-dataformat-xml` do SDK do Twilio fazia o
+  RestClient mandar o corpo em **XML**, e o sidecar respondia 400. Agora o envio declara `application/json`.
+- **`last_error` com a causa:** agora diz a causa real (`WhatsApp sidecar answered HTTP 502: session … is not connected`),
+  não só "failed to reach".
+- **Mensagem recebida com o número em dígitos** (`5541…`), também quando vem de conta LID (`remoteJidAlt`/`senderPn`). O
+  contato criado por mensagem recebida é o mesmo usado no envio.
+
 ## [Não lançado] — Preparação SaaS (multi-tenant, sem billing)
 
 ### Adicionado

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { addGroupMember, allowContact, blockContact, getContactScopes, listContacts, listGroupMembers, listGroups, removeGroupMember, replaceContactScopes, type Contact, type ContactGroup, type ContactScope } from "../api/client";
+import { addGroupMember, allowContact, blockContact, createContact, getContactScopes, listContacts, listGroupMembers, listGroups, removeGroupMember, replaceContactScopes, type Contact, type ContactGroup, type ContactScope } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { can } from "../lib/permissions";
+import { phoneWarning } from "../lib/phone";
 
 // The allowlist control screen — this is the primary reason this dashboard exists.
 export function ContactsPage() {
@@ -16,6 +17,22 @@ export function ContactsPage() {
   const [groups, setGroups] = useState<ContactGroup[]>([]);
   const [memberOf, setMemberOf] = useState<string[]>([]);
   const allScopes: ContactScope[] = ["AUTOMATION_INBOUND", "AUTOMATION_OUTBOUND", "BROADCAST"];
+  const [newChannel, setNewChannel] = useState<"WHATSAPP" | "EMAIL" | "SMS">("WHATSAPP");
+  const [newId, setNewId] = useState("");
+  const [adding, setAdding] = useState(false);
+  const newWarning = newChannel === "EMAIL" ? null : phoneWarning(newId, newChannel);
+
+  async function addContact(event: React.FormEvent) {
+    event.preventDefault();
+    if (!token || !newId.trim()) return;
+    setAdding(true);
+    try {
+      const created = await createContact(token, newChannel, newId.trim());
+      setContacts((prev) => (prev.some((c) => c.id === created.id) ? prev : [...prev, created]));
+      setNewId(""); setError(null);
+    } catch (err) { setError(err instanceof Error ? err.message : "Falha ao adicionar contato"); }
+    finally { setAdding(false); }
+  }
 
   const refresh = useCallback(async () => {
     if (!token) return;
@@ -93,6 +110,25 @@ export function ContactsPage() {
         <button onClick={refresh}>Atualizar</button>
       </div>
       {error && <p className="error">{error}</p>}
+      {canManage && (
+        <form className="inline-form" onSubmit={addContact} aria-label="Adicionar contato">
+          <label>Canal
+            <select value={newChannel} onChange={(event) => setNewChannel(event.target.value as "WHATSAPP" | "EMAIL" | "SMS")}>
+              <option value="WHATSAPP">WhatsApp</option>
+              <option value="EMAIL">E-mail</option>
+              <option value="SMS">SMS</option>
+            </select>
+          </label>
+          <label>{newChannel === "EMAIL" ? "Endereço" : "Número (com DDI, ex.: 5541999999999)"}
+            <input value={newId} onChange={(event) => setNewId(event.target.value)} maxLength={255}
+              placeholder={newChannel === "EMAIL" ? "pessoa@empresa.com" : newChannel === "SMS" ? "+5541999999999" : "5541999999999"}
+              aria-describedby="novo-contato-aviso" />
+          </label>
+          <button type="submit" disabled={adding || !newId.trim()}>{adding ? "Adicionando..." : "Adicionar contato"}</button>
+          {newWarning && <p id="novo-contato-aviso" className="warning" role="status">⚠️ {newWarning}</p>}
+          <p className="muted">O contato entra <strong>bloqueado</strong>. Depois clique em Permitir para liberar o envio.</p>
+        </form>
+      )}
       <table>
         <thead>
           <tr>

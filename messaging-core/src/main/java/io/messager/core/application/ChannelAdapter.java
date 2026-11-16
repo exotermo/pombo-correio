@@ -22,6 +22,13 @@ public interface ChannelAdapter {
     // terminal failure, this method just reports success/failure.
     String sendMessage(ChannelIdentityId channelIdentityId, String to, String text);
 
+    // Same, with an optional subject/HTML/attachments. Channels that support them override this; the rest only ever
+    // receive empty rich content (SendMessageUseCase rejects it up front) and fall back to plain text.
+    default String sendMessage(ChannelIdentityId channelIdentityId, String to, String text, io.messager.core.domain.OutboundRichContent rich) {
+        if (rich != null && !rich.isEmpty()) throw new SendFailedException(channelType() + " does not support subject, html or attachments");
+        return sendMessage(channelIdentityId, to, text);
+    }
+
     record PairingInfo(String qrCode, String pairingCode) { }
 
     class SendFailedException extends RuntimeException {

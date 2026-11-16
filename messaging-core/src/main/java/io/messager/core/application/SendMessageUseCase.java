@@ -19,6 +19,7 @@ public class SendMessageUseCase {
     private final OperationalEvents events;
     private RateLimiter channelLimiter;
     private int channelPerMinute;
+    private OutboundRichContentRepository richContent;
 
     public SendMessageUseCase(ChannelIdentityRepository channels, ContactRepository contacts,
                                ConversationRepository conversations, OutboundMessageRepository outboundMessages,
@@ -50,6 +51,9 @@ public class SendMessageUseCase {
         return sendIdempotent(tenantId, channelIdentityId, to, text, clientMessageId, false).message();
     }
 
+    /** Enables subject/HTML/attachments (e-mail; documents on WhatsApp). Without it rich content is rejected. */
+    public SendMessageUseCase withRichContent(OutboundRichContentRepository richContent) { this.richContent = richContent; return this; }
+
     /** Adds the shared per-channel limit (across all conversations and callers of a channel). */
     public SendMessageUseCase withChannelLimit(RateLimiter limiter, int perMinute) { this.channelLimiter = limiter; this.channelPerMinute = perMinute; return this; }
 
@@ -62,10 +66,21 @@ public class SendMessageUseCase {
      */
     public SendResult sendIdempotent(TenantId tenantId, ChannelIdentityId channelIdentityId, String to, String text, String clientMessageId,
                                      boolean requireAllowedContact) {
+        return sendIdempotent(tenantId, channelIdentityId, to, text, clientMessageId, requireAllowedContact, OutboundRichContent.NONE);
+    }
+
+    /** Same as above, with an optional subject/HTML/attachments (see {@link OutboundRichContent}). */
+    public SendResult sendIdempotent(TenantId tenantId, ChannelIdentityId channelIdentityId, String to, String text, String clientMessageId,
+                                     boolean requireAllowedContact, OutboundRichContent rich) {
+        OutboundRichContent extra = rich == null ? OutboundRichContent.NONE : rich;
+        if (!extra.isEmpty() && richContent == null)
+            throw new IllegalArgumentException("subject, html and attachments are not enabled on this server");
         if (clientMessageId != null) {
             var existing = outboundMessages.findByClientMessageId(tenantId, clientMessageId);
             if (existing.isPresent()) {
-                if (!existing.get().content().equals(text))
+                String existingHash = richContent == null ? "" : richContent.findHash(existing.get().id()).orElse("");
+                String newHash = extra.isEmpty() ? "" : extra.hash();
+                if (!existing.get().content().equals(text) || !existingHash.equals(newHash))
                     throw new ApiProblem(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY, "idempotency_key_reuse", "idempotency key was already used with a different message");
                 return new SendResult(existing.get(), true);
             }
@@ -90,6 +105,7 @@ public class SendMessageUseCase {
             }
             default -> { }
         }
+        validateRichFor(channel.channelType(), extra);
 
         if (requireAllowedContact && contacts.find(tenantId, channel.channelType(), to).filter(Contact::allowed).isEmpty())
             throw new ApiProblem(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY, "contact_not_allowed", "recipient is not an allowed contact of this tenant");
@@ -115,8 +131,22 @@ public class SendMessageUseCase {
         }
 
         OutboundMessage message = outboundMessages.insert(OutboundMessage.pending(conversation.id(), text, clientMessageId).queued());
+        if (!extra.isEmpty()) richContent.save(message.id(), extra);   // before the job: the worker must find it
         outboundJobs.insert(OutboundJob.pending(message.id()));
         return new SendResult(message, false);
+    }
+
+    /** E-mail takes subject, HTML and files; WhatsApp only files (documents); every other channel, none. */
+    static void validateRichFor(ChannelType type, OutboundRichContent rich) {
+        if (rich.isEmpty()) return;
+        boolean subjectOrHtml = (rich.subject() != null && !rich.subject().isBlank()) || (rich.html() != null && !rich.html().isBlank());
+        switch (type) {
+            case EMAIL -> { }
+            case WHATSAPP -> {
+                if (subjectOrHtml) throw new IllegalArgumentException("WhatsApp does not take subject or html; send attachments and text only");
+            }
+            default -> throw new IllegalArgumentException(type + " does not take subject, html or attachments");
+        }
     }
 
     public static class ChannelNotFoundException extends RuntimeException {

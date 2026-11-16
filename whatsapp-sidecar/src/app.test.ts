@@ -57,3 +57,12 @@ test("session status route accepts the correct token (past auth, 404 for unknown
     assert.equal(response.status, 404);
   });
 });
+
+test("attachments are parsed from base64 and malformed ones are rejected", async () => {
+  const { parseAttachments } = await import("./app.js");
+  assert.deepEqual(parseAttachments(undefined), []);
+  const files = parseAttachments([{ filename: "fogo.pdf", mimetype: "application/pdf", contentBase64: "AQID" }]);
+  assert.equal(files?.[0].content.length, 3);
+  assert.equal(parseAttachments([{ filename: "x.pdf" }]), null);
+  assert.equal(parseAttachments("nope"), null);
+});

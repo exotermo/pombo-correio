@@ -1,11 +1,28 @@
 import express, { type Express } from "express";
-import { startSession, getStatus, sendMessage } from "./sessionManager.js";
+import { startSession, getStatus, sendMessage, type OutgoingAttachment } from "./sessionManager.js";
+
+// [{filename, mimetype, contentBase64}] → files; null when malformed. Absent = no files.
+export function parseAttachments(raw: unknown): OutgoingAttachment[] | null {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw) || raw.length > 10) return null;
+  const files: OutgoingAttachment[] = [];
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null) return null;
+    const { filename, mimetype, contentBase64 } = item as Record<string, unknown>;
+    if (typeof filename !== "string" || typeof mimetype !== "string" || typeof contentBase64 !== "string" || !filename || !contentBase64) return null;
+    const content = Buffer.from(contentBase64, "base64");
+    if (content.length === 0) return null;
+    files.push({ filename, mimetype, content });
+  }
+  return files;
+}
 
 // Split out from index.ts so tests can build the app (and exercise its auth middleware)
 // without binding a real port or requiring a live Baileys session.
 export function createApp(internalToken: string): Express {
   const app = express();
-  app.use(express.json());
+  // documents travel as base64 inside the JSON (the core caps attachments at 10 MB in total)
+  app.use(express.json({ limit: "15mb" }));
 
   app.use((req, res, next) => {
     if (req.path === "/health") return next();
@@ -43,13 +60,18 @@ export function createApp(internalToken: string): Express {
   });
 
   app.post("/sessions/:channelIdentityId/messages", async (req, res) => {
-    const { to, text } = req.body ?? {};
+    const { to, text, attachments } = req.body ?? {};
     if (typeof to !== "string" || typeof text !== "string") {
       res.status(400).json({ error: "to and text are required" });
       return;
     }
+    const files = parseAttachments(attachments);
+    if (files === null) {
+      res.status(400).json({ error: "attachments must be [{filename, mimetype, contentBase64}]" });
+      return;
+    }
     try {
-      const externalMessageId = await sendMessage(req.params.channelIdentityId, to, text);
+      const externalMessageId = await sendMessage(req.params.channelIdentityId, to, text, files);
       res.json({ externalMessageId });
     } catch (error) {
       console.error(`failed to send message on session ${req.params.channelIdentityId}:`, error instanceof Error ? error.message : "unknown error");

@@ -64,16 +64,19 @@ public class CoreConfiguration {
                                            OutboundJobRepository outboundJobs,
                                            @Value("${messaging.rate-limit.outbound-per-minute}") int outboundPerMinuteLimit,
                                            @Value("${messaging.sms.outbound-per-hour:100}") int smsOutboundPerHourLimit, OperationalEvents events,
-                                           RateLimiter rateLimiter, @Value("${messaging.rate-limit.channel-per-minute:120}") int channelPerMinute) {
+                                           RateLimiter rateLimiter, @Value("${messaging.rate-limit.channel-per-minute:120}") int channelPerMinute,
+                                           OutboundRichContentRepository richContent) {
         return new SendMessageUseCase(channels, contacts, conversations, outboundMessages, outboundJobs, outboundPerMinuteLimit,smsOutboundPerHourLimit, events)
-            .withChannelLimit(rateLimiter, channelPerMinute);
+            .withChannelLimit(rateLimiter, channelPerMinute).withRichContent(richContent);
     }
 
     @Bean
     ProcessOutboundJobUseCase processOutboundJobUseCase(OutboundJobRepository jobs, OutboundMessageRepository messages,
                                                           ConversationRepository conversations, ContactRepository contacts,
-                                                          ChannelIdentityRepository channels, ChannelAdapterRegistry adapters, String workerId, OperationalEvents events) {
-        return new ProcessOutboundJobUseCase(jobs, messages, conversations, contacts, channels, adapters, workerId).withEvents(events);
+                                                          ChannelIdentityRepository channels, ChannelAdapterRegistry adapters, String workerId, OperationalEvents events,
+                                                          OutboundRichContentRepository richContent) {
+        return new ProcessOutboundJobUseCase(jobs, messages, conversations, contacts, channels, adapters, workerId).withEvents(events)
+            .withRichContent(richContent);
     }
 
     @Bean

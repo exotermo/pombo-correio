@@ -76,13 +76,35 @@ export function getStatus(channelIdentityId: string): { status: SessionStatus; q
   return { status: session.status, qrCode: session.qrDataUrl, phoneNumber: session.phoneNumber };
 }
 
-export async function sendMessage(channelIdentityId: string, to: string, text: string): Promise<string> {
+export interface OutgoingAttachment {
+  filename: string;
+  mimetype: string;
+  content: Buffer;
+}
+
+// Text, or documents: one WhatsApp message per file, the text as the caption of the first. Returns the id of the
+// first message sent (the one the core records).
+export async function sendMessage(channelIdentityId: string, to: string, text: string, attachments: OutgoingAttachment[] = []): Promise<string> {
   const session = sessions.get(channelIdentityId);
   if (!session || session.status !== "CONNECTED") {
     throw new Error(`session ${channelIdentityId} is not connected`);
   }
   const jid = to.includes("@") ? to : `${to}@s.whatsapp.net`;
-  const result = await session.sock.sendMessage(jid, { text });
-  if (!result?.key.id) throw new Error("send returned no message id");
-  return result.key.id;
+  if (attachments.length === 0) {
+    const result = await session.sock.sendMessage(jid, { text });
+    if (!result?.key.id) throw new Error("send returned no message id");
+    return result.key.id;
+  }
+  let firstId: string | undefined;
+  for (const [i, file] of attachments.entries()) {
+    const result = await session.sock.sendMessage(jid, {
+      document: file.content,
+      mimetype: file.mimetype,
+      fileName: file.filename,
+      ...(i === 0 && text ? { caption: text } : {}),
+    });
+    if (!result?.key.id) throw new Error("send returned no message id");
+    firstId ??= result.key.id;
+  }
+  return firstId as string;
 }
