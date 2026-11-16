@@ -43,6 +43,13 @@ public class CoreConfiguration {
     }
 
     @Bean
+    io.messager.core.application.ManageSentMessageUseCase manageSentMessageUseCase(OutboundMessageRepository messages, ConversationRepository conversations,
+                                                                                   ContactRepository contacts, ChannelIdentityRepository channels,
+                                                                                   io.messager.core.application.ChannelAdapterRegistry adapters) {
+        return new io.messager.core.application.ManageSentMessageUseCase(messages, conversations, contacts, channels, adapters, java.time.Clock.systemUTC());
+    }
+
+    @Bean
     ReceiveInboundMessageUseCase receiveInboundMessageUseCase(ChannelIdentityRepository channels, ContactRepository contacts,
                                                                 ConversationRepository conversations, InboundMessageRepository inboundMessages,
                                                                 CallbackEventPublisher callbackEvents, ContactScopeRepository scopes, OperationalEvents events,

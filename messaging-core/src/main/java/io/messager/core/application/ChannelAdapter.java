@@ -35,4 +35,14 @@ public interface ChannelAdapter {
         public SendFailedException(String message, Throwable cause) { super(message, cause); }
         public SendFailedException(String message) { super(message); }
     }
+
+    /** Edits a message this channel already sent (WhatsApp only, today). */
+    default void editMessage(ChannelIdentityId channelIdentityId, String to, String externalMessageId, String text) {
+        throw new UnsupportedOperationException("edit not supported on " + channelType());
+    }
+
+    /** Deletes, for everyone, a message this channel already sent (WhatsApp only, today). */
+    default void deleteMessage(ChannelIdentityId channelIdentityId, String to, String externalMessageId) {
+        throw new UnsupportedOperationException("delete not supported on " + channelType());
+    }
 }

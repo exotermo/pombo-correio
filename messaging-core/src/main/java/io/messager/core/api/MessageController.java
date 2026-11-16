@@ -39,6 +39,10 @@ public class MessageController {
     private final OutboundMessageRepository outboundMessages;
     private final InboundMessageRepository inboundMessages;
     private final AuditRecorder audit;
+    private io.messager.core.application.ManageSentMessageUseCase manageSent;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setManageSent(io.messager.core.application.ManageSentMessageUseCase manageSent) { this.manageSent = manageSent; }
 
     public MessageController(SendMessageUseCase sendMessage, OutboundMessageRepository outboundMessages, InboundMessageRepository inboundMessages, AuditRecorder audit) {
         this.sendMessage = sendMessage;
@@ -102,6 +106,30 @@ public class MessageController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "message not found"));
         return MessageResponse.from(message);
     }
+
+    @PatchMapping("/{messageId}")
+    @Operation(summary = "Edit a sent message", description = "Requires messages:send. Body: {\"text\":\"novo texto\"}. WhatsApp only, up to 15 minutes after it was sent. 409 not_sent_yet while still queued (retry shortly), edit_window_closed after the window.")
+    @ApiResponses({@ApiResponse(responseCode = "200", description = "Edited"), @ApiResponse(responseCode = "404", description = "not_found", content = @Content),
+        @ApiResponse(responseCode = "409", description = "not_sent_yet / not_sent / edit_window_closed", content = @Content),
+        @ApiResponse(responseCode = "422", description = "not_supported (channel)", content = @Content), @ApiResponse(responseCode = "502", description = "channel_error", content = @Content)})
+    public MessageResponse edit(@PathVariable UUID messageId, @Valid @RequestBody EditMessageRequest request, @AuthenticationPrincipal Jwt jwt) {
+        var edited = manageSent.edit(TokenClaims.tenant(jwt), new OutboundMessageId(messageId), request.text());
+        audit.record(jwt, "MESSAGE_EDITED", "MESSAGE", messageId, "Outbound message edited (" + request.text().length() + " chars)");
+        return MessageResponse.from(edited);
+    }
+
+    @DeleteMapping("/{messageId}")
+    @Operation(summary = "Delete a sent message for everyone", description = "Requires messages:send. WhatsApp only, up to 48 hours after it was sent (the chat keeps a 'message deleted' mark). 409 not_sent_yet while still queued.")
+    @ApiResponses({@ApiResponse(responseCode = "204", description = "Deleted"), @ApiResponse(responseCode = "404", description = "not_found", content = @Content),
+        @ApiResponse(responseCode = "409", description = "not_sent_yet / not_sent / delete_window_closed", content = @Content),
+        @ApiResponse(responseCode = "422", description = "not_supported (channel)", content = @Content), @ApiResponse(responseCode = "502", description = "channel_error", content = @Content)})
+    public ResponseEntity<Void> delete(@PathVariable UUID messageId, @AuthenticationPrincipal Jwt jwt) {
+        manageSent.delete(TokenClaims.tenant(jwt), new OutboundMessageId(messageId));
+        audit.record(jwt, "MESSAGE_DELETED", "MESSAGE", messageId, "Outbound message deleted for everyone");
+        return ResponseEntity.noContent().build();
+    }
+
+    public record EditMessageRequest(@NotBlank @Size(max = 4096) String text) { }
 
     private static String resolveKey(String header, String bodyKey) {
         String headerKey = header == null || header.isBlank() ? null : header.trim();

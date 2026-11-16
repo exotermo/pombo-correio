@@ -102,15 +102,35 @@ export async function sendMessage(channelIdentityId: string, to: string, text: s
   }
   let firstId: string | undefined;
   for (const [i, file] of attachments.entries()) {
-    const result = await session.sock.sendMessage(jid, {
-      document: file.content,
-      mimetype: file.mimetype,
-      fileName: file.filename,
-      ...(i === 0 && text ? { caption: text } : {}),
-    });
+    const caption = i === 0 && text ? { caption: text } : {};
+    // a video plays inside the chat; everything else goes as a document (keeps the file name, e.g. the PDF)
+    const content = file.mimetype === "video/mp4"
+      ? { video: file.content, mimetype: file.mimetype, ...caption }
+      : { document: file.content, mimetype: file.mimetype, fileName: file.filename, ...caption };
+    const result = await session.sock.sendMessage(jid, content);
     if (!result?.key.id) throw new Error("send returned no message id");
     firstId ??= result.key.id;
   }
   return firstId as string;
 }
 
+// Edit / delete-for-everyone of a message THIS session sent. WhatsApp itself bounds them (edit ~15 min, delete ~2 days);
+// past that it silently ignores the request, so the core enforces the edit window before calling here.
+export function sentKey(to: string, externalMessageId: string) {
+  const jid = to.includes("@") ? to : `${to}@s.whatsapp.net`;
+  return { jid, key: { remoteJid: jid, fromMe: true, id: externalMessageId } };
+}
+
+export async function editMessage(channelIdentityId: string, to: string, externalMessageId: string, text: string): Promise<void> {
+  const session = sessions.get(channelIdentityId);
+  if (!session || session.status !== "CONNECTED") throw new Error(`session ${channelIdentityId} is not connected`);
+  const { jid, key } = sentKey(to, externalMessageId);
+  await session.sock.sendMessage(jid, { text, edit: key });
+}
+
+export async function deleteMessage(channelIdentityId: string, to: string, externalMessageId: string): Promise<void> {
+  const session = sessions.get(channelIdentityId);
+  if (!session || session.status !== "CONNECTED") throw new Error(`session ${channelIdentityId} is not connected`);
+  const { jid, key } = sentKey(to, externalMessageId);
+  await session.sock.sendMessage(jid, { delete: key });
+}

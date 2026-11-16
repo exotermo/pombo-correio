@@ -1,5 +1,5 @@
 import express, { type Express } from "express";
-import { startSession, getStatus, sendMessage, type OutgoingAttachment } from "./sessionManager.js";
+import { startSession, getStatus, sendMessage, editMessage, deleteMessage, type OutgoingAttachment } from "./sessionManager.js";
 
 // [{filename, mimetype, contentBase64}] → files; null when malformed. Absent = no files.
 export function parseAttachments(raw: unknown): OutgoingAttachment[] | null {
@@ -21,8 +21,8 @@ export function parseAttachments(raw: unknown): OutgoingAttachment[] | null {
 // without binding a real port or requiring a live Baileys session.
 export function createApp(internalToken: string): Express {
   const app = express();
-  // documents travel as base64 inside the JSON (the core caps attachments at 10 MB in total)
-  app.use(express.json({ limit: "15mb" }));
+  // files travel as base64 inside the JSON (the core caps attachments at 16 MB in total → ~22 MB of base64)
+  app.use(express.json({ limit: "25mb" }));
 
   app.use((req, res, next) => {
     if (req.path === "/health") return next();
@@ -76,6 +76,36 @@ export function createApp(internalToken: string): Express {
     } catch (error) {
       console.error(`failed to send message on session ${req.params.channelIdentityId}:`, error instanceof Error ? error.message : "unknown error");
       res.status(502).json({ error: error instanceof Error ? error.message : "failed to send message" });
+    }
+  });
+
+  const WA_ID = /^[A-Za-z0-9]{1,64}$/;
+
+  app.post("/sessions/:channelIdentityId/messages/:externalMessageId/edit", async (req, res) => {
+    const { to, text } = req.body ?? {};
+    if (typeof to !== "string" || !to || typeof text !== "string" || !text || !WA_ID.test(req.params.externalMessageId)) {
+      res.status(400).json({ error: "to, text and a valid message id are required" });
+      return;
+    }
+    try {
+      await editMessage(req.params.channelIdentityId, to, req.params.externalMessageId, text);
+      res.json({ edited: true });
+    } catch (error) {
+      res.status(502).json({ error: error instanceof Error ? error.message : "failed to edit message" });
+    }
+  });
+
+  app.post("/sessions/:channelIdentityId/messages/:externalMessageId/delete", async (req, res) => {
+    const { to } = req.body ?? {};
+    if (typeof to !== "string" || !to || !WA_ID.test(req.params.externalMessageId)) {
+      res.status(400).json({ error: "to and a valid message id are required" });
+      return;
+    }
+    try {
+      await deleteMessage(req.params.channelIdentityId, to, req.params.externalMessageId);
+      res.json({ deleted: true });
+    } catch (error) {
+      res.status(502).json({ error: error instanceof Error ? error.message : "failed to delete message" });
     }
   });
 

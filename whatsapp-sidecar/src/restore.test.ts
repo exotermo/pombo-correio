@@ -50,3 +50,11 @@ test("falha em um canal não impede os outros", async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("a key de editar/apagar é a da mensagem que esta sessão mandou", async () => {
+  const { sentKey } = await import("./sessionManager.js");
+  assert.deepEqual(sentKey("554188601100", "3EB0ABC"), {
+    jid: "554188601100@s.whatsapp.net",
+    key: { remoteJid: "554188601100@s.whatsapp.net", fromMe: true, id: "3EB0ABC" },
+  });
+});

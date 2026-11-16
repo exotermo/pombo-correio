@@ -66,3 +66,22 @@ test("attachments are parsed from base64 and malformed ones are rejected", async
   assert.equal(parseAttachments([{ filename: "x.pdf" }]), null);
   assert.equal(parseAttachments("nope"), null);
 });
+
+const SESSAO = "11111111-1111-1111-1111-111111111111";
+
+test("edit/delete exigem token, destino e id válido; sessão inexistente = 502 sem derrubar", async () => {
+  await withServer("secret-token", async (baseUrl) => {
+    const h = { "Content-Type": "application/json", "X-Internal-Token": "secret-token" };
+    const semToken = await fetch(`${baseUrl}/sessions/${SESSAO}/messages/ABC123/edit`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: "5541", text: "x" }) });
+    assert.equal(semToken.status, 401);
+    const idRuim = await fetch(`${baseUrl}/sessions/${SESSAO}/messages/..%2Fx/edit`, { method: "POST", headers: h, body: JSON.stringify({ to: "5541", text: "x" }) });
+    assert.equal(idRuim.status, 400);
+    const semTexto = await fetch(`${baseUrl}/sessions/${SESSAO}/messages/ABC123/edit`, { method: "POST", headers: h, body: JSON.stringify({ to: "5541" }) });
+    assert.equal(semTexto.status, 400);
+    const edit = await fetch(`${baseUrl}/sessions/${SESSAO}/messages/ABC123/edit`, { method: "POST", headers: h, body: JSON.stringify({ to: "5541", text: "50%" }) });
+    assert.equal(edit.status, 502);
+    const del = await fetch(`${baseUrl}/sessions/${SESSAO}/messages/ABC123/delete`, { method: "POST", headers: h, body: JSON.stringify({ to: "5541" }) });
+    assert.equal(del.status, 502);
+  });
+});

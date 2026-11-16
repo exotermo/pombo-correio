@@ -78,6 +78,27 @@ public class SidecarWhatsAppAdapter implements ChannelAdapter {
         return externalMessageId;
     }
 
+    @Override public void editMessage(ChannelIdentityId id, String to, String externalMessageId, String text) {
+        postAction(id, externalMessageId, "edit", Map.of("to", to, "text", text));
+    }
+
+    @Override public void deleteMessage(ChannelIdentityId id, String to, String externalMessageId) {
+        postAction(id, externalMessageId, "delete", Map.of("to", to));
+    }
+
+    private void postAction(ChannelIdentityId id, String externalMessageId, String action, Map<String, Object> body) {
+        try {
+            client.post().uri("/sessions/{id}/messages/{wa}/" + action, id.value(), externalMessageId)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .body(body).retrieve().toBodilessEntity();
+        } catch (org.springframework.web.client.RestClientResponseException exception) {
+            throw new SendFailedException("WhatsApp sidecar answered HTTP " + exception.getStatusCode().value()
+                + sidecarError(exception.getResponseBodyAsString()), exception);
+        } catch (RuntimeException exception) {
+            throw new SendFailedException("failed to reach WhatsApp sidecar (" + exception.getClass().getSimpleName() + ")", exception);
+        }
+    }
+
     /** ": <error>" from the sidecar's JSON body, trimmed; empty when there is none. */
     static String sidecarError(String body) {
         if (body == null || body.isBlank()) return "";

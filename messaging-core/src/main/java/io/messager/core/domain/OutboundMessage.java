@@ -31,6 +31,10 @@ public record OutboundMessage(OutboundMessageId id, ConversationId conversationI
         return new OutboundMessage(id, conversationId, content, OutboundStatus.FAILED, externalMessageId, clientMessageId, createdAt, sentAt, version);
     }
 
+    public OutboundMessage withContent(String newContent) {
+        return new OutboundMessage(id, conversationId, newContent, status, externalMessageId, clientMessageId, createdAt, sentAt, version);
+    }
+
     public OutboundMessage withVersion(long newVersion) {
         return new OutboundMessage(id, conversationId, content, status, externalMessageId, clientMessageId, createdAt, sentAt, newVersion);
     }

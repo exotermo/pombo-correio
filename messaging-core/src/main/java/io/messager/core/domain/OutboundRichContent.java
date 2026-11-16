@@ -8,13 +8,14 @@ import java.util.Set;
 
 /**
  * Optional parts of an outbound message beyond its text: an e-mail subject, an HTML body and file attachments.
- * E-mail uses all three; WhatsApp only the attachments (sent as documents, the text as the caption of the first);
+ * E-mail uses all three; WhatsApp only the attachments (documents, or a playable video for video/mp4; the text as the caption
+ * of the first);
  * other channels reject them. Kept apart from {@link OutboundMessage} so the plain-text path is untouched.
  */
 public record OutboundRichContent(String subject, String html, List<Attachment> attachments) {
     public static final int MAX_ATTACHMENTS = 10;
-    public static final long MAX_TOTAL_BYTES = 10L * 1024 * 1024;
-    public static final Set<String> ALLOWED_TYPES = Set.of("application/pdf", "image/png", "image/jpeg", "text/csv");
+    public static final long MAX_TOTAL_BYTES = 16L * 1024 * 1024;   // WhatsApp's own ceiling for a video
+    public static final Set<String> ALLOWED_TYPES = Set.of("application/pdf", "image/png", "image/jpeg", "text/csv", "video/mp4");
 
     public record Attachment(String filename, String contentType, byte[] content) {
         public Attachment {
@@ -30,7 +31,7 @@ public record OutboundRichContent(String subject, String html, List<Attachment> 
         attachments = attachments == null ? List.of() : List.copyOf(attachments);
         if (attachments.size() > MAX_ATTACHMENTS) throw new IllegalArgumentException("at most " + MAX_ATTACHMENTS + " attachments");
         long total = attachments.stream().mapToLong(a -> a.content().length).sum();
-        if (total > MAX_TOTAL_BYTES) throw new IllegalArgumentException("attachments exceed 10 MB in total");
+        if (total > MAX_TOTAL_BYTES) throw new IllegalArgumentException("attachments exceed 16 MB in total");
         if (subject != null && subject.length() > 998) throw new IllegalArgumentException("subject must be at most 998 characters");
     }
 

@@ -21,6 +21,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versionamen
   guarda (`inbound_attachments`, V16) **só de contato permitido**; o callback v2 leva `message.attachments`
   (`filename`, `contentType`, `size`, `contentBase64`). Foto sem legenda grava o texto `[imagem]`. O contrato v1 não muda.
 
+- **Editar e apagar mensagem já enviada** (WhatsApp): `PATCH /api/v1/messages/{id} {text}` (até 15 min depois de
+  enviada) e `DELETE /api/v1/messages/{id}` (apaga para todos, até 48 h), com `messages:send`. Na fila ainda →
+  409 `not_sent_yet` (tente de novo); fora da janela → 409 `edit_window_closed` / `delete_window_closed`. O sidecar ganhou
+  `POST /sessions/{id}/messages/{waId}/edit` e `/delete`.
+- **Vídeo no WhatsApp**: anexo `video/mp4` vai como vídeo que toca no chat (não como documento). Anexos até **16 MB** no
+  total (era 10 MB).
+
 ### Corrigido
 - **WhatsApp não enviava** (`failed to reach WhatsApp sidecar`): o `jackson-dataformat-xml` do SDK do Twilio fazia o
   RestClient mandar o corpo em **XML**, e o sidecar respondia 400. Agora o envio declara `application/json`.
