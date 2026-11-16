@@ -34,8 +34,26 @@ export function parseInboundMessage(message: WAMessage): InboundEvent | null {
 export function remetente(key: Record<string, unknown>, remoteJid: string): string {
   const candidatos = [remoteJid, key.remoteJidAlt, key.senderPn].filter((v): v is string => typeof v === "string");
   for (const jid of candidatos) {
-    const m = /^(\d{8,15})(?::\d+)?@s\.whatsapp\.net$/.exec(jid);
-    if (m) return m[1];
+    const digitos = digitosDoJid(jid);
+    if (digitos) return digitos;
   }
   return remoteJid;
+}
+
+// "5541999999999@s.whatsapp.net" (or with ":device") → "5541999999999"; anything else → null.
+export function digitosDoJid(jid: string | null | undefined): string | null {
+  if (!jid) return null;
+  const m = /^(\d{8,15})(?::\d+)?@s\.whatsapp\.net$/.exec(jid);
+  return m ? m[1] : null;
+}
+
+// Last resort for "…@lid" senders whose message carried no phone: ask Baileys' own LID→phone table (filled as the
+// session meets contacts). Unknown LIDs stay as they are — the contact then shows up as "…@lid" in the panel.
+export async function resolverLid(from: string, buscarPn: (lid: string) => Promise<string | null>): Promise<string> {
+  if (!from.endsWith("@lid")) return from;
+  try {
+    return digitosDoJid(await buscarPn(from)) ?? from;
+  } catch {
+    return from;
+  }
 }

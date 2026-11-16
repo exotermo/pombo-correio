@@ -6,7 +6,7 @@ import makeWASocket, {
   type WASocket,
 } from "baileys";
 import { onConnectionChange, onInboundMessage } from "./coreWebhook.js";
-import { parseInboundMessage } from "./inboundFilter.js";
+import { parseInboundMessage, resolverLid } from "./inboundFilter.js";
 
 export type SessionStatus = "PENDING_PAIRING" | "CONNECTED" | "DISCONNECTED";
 
@@ -59,8 +59,9 @@ export async function startSession(channelIdentityId: string): Promise<void> {
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     if (type !== "notify") return;
     for (const message of messages) {
-      const event = parseInboundMessage(message);
-      if (!event) continue;
+      const parsed = parseInboundMessage(message);
+      if (!parsed) continue;
+      const event = { ...parsed, from: await resolverLid(parsed.from, (lid) => sock.signalRepository.lidMapping.getPNForLID(lid)) };
       // await'd deliberately: a failed delivery here is logged (sanitized — see
       // coreWebhook.postToCore, which never prints token/JID/text) and swallowed, not
       // retried in-process. There is no in-memory retry queue in this slice; a lost webhook

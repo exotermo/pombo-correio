@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { WAMessage } from "baileys";
-import { parseInboundMessage } from "./inboundFilter.js";
+import { parseInboundMessage, resolverLid } from "./inboundFilter.js";
 
 function makeMessage(overrides: Partial<WAMessage>): WAMessage {
   return {
@@ -61,4 +61,11 @@ test("LID sender becomes the real number when Baileys gives it", () => {
   assert.equal(parseInboundMessage(antigo)?.from, "554184450529");
   const semNumero = makeMessage({ key: { fromMe: false, remoteJid: "42237060739264@lid", id: "wamid-4" } });
   assert.equal(parseInboundMessage(semNumero)?.from, "42237060739264@lid");
+});
+
+test("LID without phone in the message is resolved through Baileys' LID table", async () => {
+  assert.equal(await resolverLid("247081650405618@lid", async () => "554192923068:12@s.whatsapp.net"), "554192923068");
+  assert.equal(await resolverLid("247081650405618@lid", async () => null), "247081650405618@lid");
+  assert.equal(await resolverLid("247081650405618@lid", async () => { throw new Error("store fechado"); }), "247081650405618@lid");
+  assert.equal(await resolverLid("554184450529", async () => "x"), "554184450529");
 });
