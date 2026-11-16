@@ -7,6 +7,29 @@ export interface InboundEvent {
   text: string;
   // a photo to download (the bytes are fetched by the session, not here — this stays a pure function)
   image?: { mimetype: string; fileLength: number };
+  // when the person sent it (WhatsApp's own timestamp, ISO-8601) — lets the consumer see a reply is late
+  sentAt?: string;
+}
+
+/** Messages that arrived while the sidecar was down come as "append"; older than this they are history, not a request. */
+export const MAX_ATRASO_APPEND_MS = 12 * 60 * 60 * 1000;
+
+/** WhatsApp's messageTimestamp (seconds, number or Long) → epoch ms; null when absent. */
+export function timestampMs(ts: unknown): number | null {
+  if (ts === null || ts === undefined) return null;
+  const n = typeof ts === "number" ? ts : Number((ts as { toString(): string }).toString());
+  return Number.isFinite(n) && n > 0 ? n * 1000 : null;
+}
+
+/**
+ * Should an upsert of this type be forwarded? "notify" = live message. "append" = also what the phone delivered right after
+ * a reconnect (sent while the sidecar was down) — kept only when recent, so old history never turns into fresh requests.
+ */
+export function aceitarUpsert(type: string, message: WAMessage, agoraMs = Date.now()): boolean {
+  if (type === "notify") return true;
+  if (type !== "append") return false;
+  const ms = timestampMs(message.messageTimestamp);
+  return ms !== null && agoraMs - ms <= MAX_ATRASO_APPEND_MS;
 }
 
 export const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -37,6 +60,8 @@ export function parseInboundMessage(message: WAMessage): InboundEvent | null {
 
   const event: InboundEvent = { externalMessageId: messageId, from: remetente(message.key as Record<string, unknown>, remoteJid), text };
   if (image) event.image = image;
+  const ms = timestampMs(message.messageTimestamp);
+  if (ms !== null) event.sentAt = new Date(ms).toISOString();
   return event;
 }
 

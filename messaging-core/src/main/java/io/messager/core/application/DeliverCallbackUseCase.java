@@ -28,6 +28,10 @@ public class DeliverCallbackUseCase {
     private final AuditEventRepository audit;
     private final OperationalEvents events;
     private final RetryPolicy retryPolicy;
+    private OfflineNoticeService offlineNotices;
+
+    /** Optional: answer the person when the consumer is down (see {@link OfflineNoticeService}). */
+    public DeliverCallbackUseCase withOfflineNotices(OfflineNoticeService offlineNotices) { this.offlineNotices = offlineNotices; return this; }
     private final String workerId;
 
     public DeliverCallbackUseCase(CallbackDeliveryRepository deliveries, CallbackSubscriptionRepository subscriptions, IntegrationRepository integrations,
@@ -77,6 +81,10 @@ public class DeliverCallbackUseCase {
         JobStatus outcome = deliveries.retryOrDead(delivery.id(), failure.getMessage(), retryPolicy.delayAfter(attemptNo), failure.statusCode());
         events.webhookFailure(failure.outcome().name().toLowerCase());
         if (outcome == JobStatus.RETRY) events.webhookRetry(); else events.webhookDelivery("dead");
+        if (offlineNotices != null) {
+            if (attemptNo == 1) offlineNotices.notify(subscription, delivery, OfflineNoticeService.Kind.FIRST_FAILURE);
+            if (outcome != JobStatus.RETRY) offlineNotices.notify(subscription, delivery, OfflineNoticeService.Kind.GAVE_UP);
+        }
         log.warn("webhook delivery {} attempt {} failed ({}), outcome {}", delivery.id().value(), attemptNo, failure.outcome(), outcome);
 
         int failures = subscriptions.recordFailure(subscription.id());

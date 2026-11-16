@@ -30,17 +30,19 @@ public class JdbcInboundMessageStore implements InboundMessageRepository {
     @Override
     public InsertResult insertIfAbsent(InboundMessage message) {
         return jdbc.queryForObject("""
-            INSERT INTO messaging_core.inbound_messages (id, conversation_id, external_message_id, content, received_at)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO messaging_core.inbound_messages (id, conversation_id, external_message_id, content, received_at, sent_at)
+            VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT (conversation_id, external_message_id)
                 DO UPDATE SET conversation_id = inbound_messages.conversation_id
-            RETURNING id, conversation_id, external_message_id, content, received_at, (xmax = 0) AS inserted
+            RETURNING id, conversation_id, external_message_id, content, received_at, sent_at, (xmax = 0) AS inserted
             """, (rs, rowNum) -> new InsertResult(
                 new InboundMessage(new InboundMessageId(rs.getObject("id", UUID.class)),
                     new ConversationId(rs.getObject("conversation_id", UUID.class)),
-                    rs.getString("external_message_id"), rs.getString("content"), rs.getTimestamp("received_at").toInstant()),
+                    rs.getString("external_message_id"), rs.getString("content"), rs.getTimestamp("received_at").toInstant(),
+                    rs.getTimestamp("sent_at") == null ? null : rs.getTimestamp("sent_at").toInstant()),
                 rs.getBoolean("inserted")),
-            UUID.randomUUID(), message.conversationId().value(), message.externalMessageId(), message.content(), java.sql.Timestamp.from(Instant.now()));
+            UUID.randomUUID(), message.conversationId().value(), message.externalMessageId(), message.content(), java.sql.Timestamp.from(Instant.now()),
+            message.sentAt() == null ? null : java.sql.Timestamp.from(message.sentAt()));
     }
 
     @Override

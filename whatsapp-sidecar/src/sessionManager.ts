@@ -7,7 +7,7 @@ import makeWASocket, {
   type WASocket,
 } from "baileys";
 import { onConnectionChange, onInboundMessage } from "./coreWebhook.js";
-import { baixarImagem, parseInboundMessage, resolverLid } from "./inboundFilter.js";
+import { aceitarUpsert, baixarImagem, parseInboundMessage, resolverLid } from "./inboundFilter.js";
 
 export type SessionStatus = "PENDING_PAIRING" | "CONNECTED" | "DISCONNECTED";
 
@@ -58,14 +58,15 @@ export async function startSession(channelIdentityId: string): Promise<void> {
   });
 
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
-    if (type !== "notify") return;
     for (const message of messages) {
+      if (!aceitarUpsert(type, message)) continue;   // "append" recente = chegou enquanto o sidecar estava fora
       const parsed = parseInboundMessage(message);
       if (!parsed) continue;
       const from = await resolverLid(parsed.from, (lid) => sock.signalRepository.lidMapping.getPNForLID(lid));
       const attachments = await baixarImagem(parsed, () => downloadMediaMessage(message, "buffer", {}), channelIdentityId);
       if (!parsed.text && attachments.length === 0) continue; // a photo we could not keep and no caption: nothing to forward
-      const event = { externalMessageId: parsed.externalMessageId, from, text: parsed.text, ...(attachments.length ? { attachments } : {}) };
+      const event = { externalMessageId: parsed.externalMessageId, from, text: parsed.text, ...(attachments.length ? { attachments } : {}),
+        ...(parsed.sentAt ? { sentAt: parsed.sentAt } : {}) };
       // await'd deliberately: a failed delivery here is logged (sanitized — see
       // coreWebhook.postToCore, which never prints token/JID/text) and swallowed, not
       // retried in-process. There is no in-memory retry queue in this slice; a lost webhook

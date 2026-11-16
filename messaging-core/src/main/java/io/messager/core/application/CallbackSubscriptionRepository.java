@@ -19,6 +19,8 @@ public interface CallbackSubscriptionRepository {
     void update(TenantId tenantId, CallbackSubscriptionId id, String url, String description, int contractVersion);
     void replaceSecret(TenantId tenantId, CallbackSubscriptionId id, String secret);
     void pause(CallbackSubscriptionId id, String reason);
+    /** Subscriptions paused with this reason (all tenants) — the auto-resume job probes the AUTO ones. */
+    default List<CallbackSubscription> findPausedWithReason(String reason) { return List.of(); }
     void resume(TenantId tenantId, CallbackSubscriptionId id);
     /** Atomically increments and returns the consecutive-failure counter. */
     int recordFailure(CallbackSubscriptionId id);

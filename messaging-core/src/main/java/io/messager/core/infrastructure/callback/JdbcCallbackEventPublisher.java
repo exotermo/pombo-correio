@@ -105,6 +105,7 @@ public class JdbcCallbackEventPublisher implements CallbackEventPublisher {
                 "contentBase64", java.util.Base64.getEncoder().encodeToString(a.content()))).toList());
         }
         msg.put("receivedAt", message.receivedAt().toString());
+        if (message.sentAt() != null) msg.put("sentAt", message.sentAt().toString());
         body.put("message", msg);
         return body;
     }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { WAMessage } from "baileys";
-import { baixarImagem, MAX_IMAGE_BYTES, parseInboundMessage, resolverLid } from "./inboundFilter.js";
+import { aceitarUpsert, baixarImagem, MAX_IMAGE_BYTES, parseInboundMessage, resolverLid, timestampMs } from "./inboundFilter.js";
 
 function makeMessage(overrides: Partial<WAMessage>): WAMessage {
   return {
@@ -98,4 +98,20 @@ test("baixarImagem respeita o limite e não derruba a mensagem se o download fal
   const falhou = await baixarImagem({ ...base, image: { mimetype: "image/png", fileLength: 3 } }, async () => { throw new Error("x"); }, "ch");
   assert.deepEqual(falhou, []);
   assert.deepEqual(await baixarImagem(base, async () => Buffer.from([1]), "ch"), []);
+});
+
+test("append recente (chegou com o sidecar fora) passa; antigo e tipo desconhecido não", () => {
+  const agora = Date.parse("2026-11-11T12:00:00Z");
+  const de = (seg: number) => makeMessage({ messageTimestamp: Math.floor((agora - seg * 1000) / 1000) } as Partial<WAMessage>);
+  assert.equal(aceitarUpsert("notify", de(0), agora), true);
+  assert.equal(aceitarUpsert("append", de(5 * 60), agora), true);
+  assert.equal(aceitarUpsert("append", de(13 * 3600), agora), false);
+  assert.equal(aceitarUpsert("append", makeMessage({}), agora), false);   // sem data: histórico
+  assert.equal(aceitarUpsert("outro", de(0), agora), false);
+});
+
+test("sentAt vem do messageTimestamp do WhatsApp", () => {
+  const parsed = parseInboundMessage(makeMessage({ messageTimestamp: 1_762_862_400 } as Partial<WAMessage>));
+  assert.equal(parsed?.sentAt, "2025-11-11T12:00:00.000Z");
+  assert.equal(timestampMs({ toString: () => "1762862400" }), 1_762_862_400_000);
 });

@@ -51,6 +51,6 @@ export function onConnectionChange(channelIdentityId: string, status: "CONNECTED
 export interface InboundAttachmentPayload { filename: string; contentType: string; contentBase64: string }
 
 export function onInboundMessage(channelIdentityId: string,
-                                 message: { externalMessageId: string; from: string; text: string; attachments?: InboundAttachmentPayload[] }): Promise<void> {
+                                 message: { externalMessageId: string; from: string; text: string; attachments?: InboundAttachmentPayload[]; sentAt?: string }): Promise<void> {
   return postToCore("/internal/whatsapp/inbound-messages", { channelIdentityId, ...message }, `${channelIdentityId}/${message.externalMessageId}`);
 }

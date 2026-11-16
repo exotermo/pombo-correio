@@ -65,7 +65,8 @@ public class InternalWhatsAppController {
 
         ReceiveInboundMessageUseCase.Result result;
         try {
-            result = receiveInboundMessage.receive(channelIdentityId, request.externalMessageId(), request.from(), request.text(), files, true);
+            result = receiveInboundMessage.receive(channelIdentityId, request.externalMessageId(), request.from(), request.text(), files,
+                sentAt(request.sentAt()), true);
         } catch (ReceiveInboundMessageUseCase.ChannelNotFoundException exception) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "channel not found");
         } catch (ReceiveInboundMessageUseCase.ChannelTypeMismatchException exception) {
@@ -80,6 +81,17 @@ public class InternalWhatsAppController {
         }
 
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(new InboundMessageResponse(result.duplicate()));
+    }
+
+    /** The sender's timestamp, if sane: ISO-8601, not in the future (5 min of clock skew allowed). Anything else = unknown. */
+    static java.time.Instant sentAt(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            java.time.Instant t = java.time.Instant.parse(raw.trim());
+            return t.isAfter(java.time.Instant.now().plusSeconds(300)) ? null : t;
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
     }
 
     // Images only, small, at most 3 — anything else is a sidecar bug or an abuse attempt and is refused as a whole.
@@ -120,7 +132,8 @@ public class InternalWhatsAppController {
         @NotBlank @Size(max = 255) String externalMessageId,
         @NotBlank @Size(max = 255) String from,
         @Size(max = 16_000) String text,
-        @Size(max = 3) java.util.List<InboundAttachmentRequest> attachments
+        @Size(max = 3) java.util.List<InboundAttachmentRequest> attachments,
+        @Size(max = 40) String sentAt
     ) { }
 
     public record InboundAttachmentRequest(@Size(max = 255) String filename, String contentType, String contentBase64) { }

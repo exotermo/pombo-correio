@@ -1,6 +1,6 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { BASE_URL, createIntegration, listCallbacks, listIntegrationEvents, listIntegrations, registerCallback, revokeIntegration, rotateIntegrationSecret,
-  setIntegrationStatus, testCallback, updateIntegration, type CallbackSubscription, type Integration, type IntegrationType } from "../api/client";
+  getOfflineReplies, setIntegrationStatus, setOfflineReplies, testCallback, updateIntegration, type CallbackSubscription, type Integration, type IntegrationType } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { formatDateTime, relativeTime } from "../lib/format";
 import { friendlyError } from "../lib/errors";
@@ -183,11 +183,25 @@ function EditDialog({ item, onClose, onSaved }: { item: Integration; onClose: ()
   const [scopes, setScopes] = useState(item.scopes);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // "Quando a integração não responde": o próprio pombo responde a pessoa (vazio = desligado)
+  const [offline, setOffline] = useState("");
+  const [dead, setDead] = useState("");
+  const [repliesLoaded, setRepliesLoaded] = useState(false);
+  useEffect(() => {
+    if (!token) return;
+    getOfflineReplies(token, item.id)
+      .then((r) => { setOffline(r.offline ?? ""); setDead(r.dead ?? ""); setRepliesLoaded(true); })
+      .catch(() => setRepliesLoaded(true));
+  }, [token, item.id]);
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!token) return;
     setBusy(true); setError(null);
-    try { await updateIntegration(token, item.id, { name, description, requestedScopes: scopes }); onSaved(); }
+    try {
+      await updateIntegration(token, item.id, { name, description, requestedScopes: scopes });
+      if (repliesLoaded) await setOfflineReplies(token, item.id, { offline: offline.trim() || null, dead: dead.trim() || null });
+      onSaved();
+    }
     catch (cause) { setError(friendlyError(cause)); } finally { setBusy(false); }
   }
   return <Dialog open title={`Editar ${item.name}`} onClose={onClose} wide>
@@ -196,6 +210,16 @@ function EditDialog({ item, onClose, onSaved }: { item: Integration; onClose: ()
       <label>Descrição<textarea value={description} onChange={(event) => setDescription(event.target.value)} /></label>
       <ScopePicker selected={scopes} type={item.integrationType} onChange={setScopes} />
       <p className="muted">Mudanças de permissão valem para novos tokens; os já emitidos expiram em até 15 minutos.</p>
+      <fieldset>
+        <legend>Quando a integração não responde</legend>
+        <p className="muted">Se o callback desta integração falhar (sistema reiniciando ou fora do ar), o pombo responde a pessoa com estes textos. Vazio = não responde.</p>
+        <label>Na primeira falha (no máximo 1 vez a cada 10 min por contato)
+          <textarea maxLength={500} value={offline} disabled={!repliesLoaded} onChange={(event) => setOffline(event.target.value)}
+            placeholder="⚠️ O sistema está reiniciando. Guardei sua mensagem e respondo assim que ele voltar." /></label>
+        <label>Quando desistir de entregar
+          <textarea maxLength={500} value={dead} disabled={!repliesLoaded} onChange={(event) => setDead(event.target.value)}
+            placeholder="⚠️ Não consegui entregar sua mensagem. Tente de novo em alguns minutos." /></label>
+      </fieldset>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="dialog-actions"><button type="button" onClick={onClose}>Cancelar</button><button className="primary" disabled={busy}>{busy ? "Salvando…" : "Salvar"}</button></div>
     </form>

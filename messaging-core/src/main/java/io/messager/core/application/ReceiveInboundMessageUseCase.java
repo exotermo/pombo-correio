@@ -43,6 +43,12 @@ public class ReceiveInboundMessageUseCase {
     // tenant has allowed — a blocked contact's media never reaches the database or any callback.
     public Result receive(ChannelIdentityId channelIdentityId, String externalMessageId, String senderExternalId,
                           String content, java.util.List<InboundAttachment> files, boolean publishCallbacks) {
+        return receive(channelIdentityId, externalMessageId, senderExternalId, content, files, null, publishCallbacks);
+    }
+
+    /** With the channel's own "sent at" (null when unknown), carried to the callback so a consumer can tell a late message. */
+    public Result receive(ChannelIdentityId channelIdentityId, String externalMessageId, String senderExternalId,
+                          String content, java.util.List<InboundAttachment> files, java.time.Instant sentAt, boolean publishCallbacks) {
         java.util.List<InboundAttachment> received = files == null ? java.util.List.of() : files;
         InboundAttachment.validate(received);
         if ((content == null || content.isBlank()) && !received.isEmpty()) content = InboundAttachment.NO_CAPTION;
@@ -54,7 +60,7 @@ public class ReceiveInboundMessageUseCase {
         Contact contact = contacts.findOrCreate(channel.tenantId(), channel.channelType(), senderExternalId);
         Conversation conversation = conversations.findOrCreate(channel.tenantId(), channel.id(), contact.id());
         InboundMessageRepository.InsertResult result = inboundMessages.insertIfAbsent(
-            InboundMessage.receive(conversation.id(), externalMessageId, content));
+            InboundMessage.receive(conversation.id(), externalMessageId, content, sentAt));
 
         if (result.inserted()) events.messageReceived(channel.channelType().name());
         java.util.List<InboundAttachment> kept = result.inserted() && contact.allowed() ? received : java.util.List.of();

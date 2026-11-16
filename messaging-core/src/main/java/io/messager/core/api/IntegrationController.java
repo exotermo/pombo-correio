@@ -30,7 +30,36 @@ public class IntegrationController {
     private final IntegrationUseCase useCase;
     private final IntegrationRepository integrations;
 
+    private io.messager.core.application.OfflineReplyRepository offlineReplies;
+
     public IntegrationController(IntegrationUseCase useCase, IntegrationRepository integrations) { this.useCase = useCase; this.integrations = integrations; }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setOfflineReplies(io.messager.core.application.OfflineReplyRepository offlineReplies) { this.offlineReplies = offlineReplies; }
+
+    /** Texts the core sends to the person when this integration's callback cannot be delivered (empty = off). */
+    @GetMapping("/{id}/offline-replies")
+    @Operation(summary = "Get the 'consumer is down' replies", description = "Human OWNER/ADMIN only. offline = sent on the first failed delivery of an inbound message (at most once per contact every 10 min); dead = sent when the delivery is given up. Null = off.")
+    public OfflineReplies offlineReplies(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        load(id, jwt);
+        var t = offlineReplies.find(id).orElse(new io.messager.core.application.OfflineReplyRepository.Texts(null, null));
+        return new OfflineReplies(t.offline(), t.dead());
+    }
+
+    @PutMapping("/{id}/offline-replies")
+    @Operation(summary = "Set the 'consumer is down' replies", description = "Human OWNER/ADMIN only. Body: {\"offline\":\"...\",\"dead\":\"...\"}; blank or null turns one off. Up to 500 characters each.")
+    public OfflineReplies setOfflineReplies(@PathVariable UUID id, @Valid @RequestBody OfflineReplies body, @AuthenticationPrincipal Jwt jwt) {
+        load(id, jwt);
+        String offline = blankToNull(body.offline());
+        String dead = blankToNull(body.dead());
+        offlineReplies.save(id, offline, dead);
+        integrations.appendEvent(id, "INTEGRATION_OFFLINE_REPLIES_SET", "SUCCESS", "offline=" + (offline != null) + " dead=" + (dead != null));
+        return new OfflineReplies(offline, dead);
+    }
+
+    public record OfflineReplies(@Size(max = 500) String offline, @Size(max = 500) String dead) { }
+
+    private static String blankToNull(String s) { return s == null || s.isBlank() ? null : s.strip(); }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

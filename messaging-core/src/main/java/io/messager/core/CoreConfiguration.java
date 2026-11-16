@@ -111,7 +111,10 @@ public class CoreConfiguration {
 
     @Bean
     DeliverCallbackUseCase deliverCallbackUseCase(CallbackDeliveryRepository deliveries, CallbackSubscriptionRepository subscriptions, IntegrationRepository integrations,
-                                                   CallbackHttpSender sender, AuditEventRepository audit, OperationalEvents events, RetryPolicy retryPolicy, String workerId) {
-        return new DeliverCallbackUseCase(deliveries, subscriptions, integrations, sender, audit, events, retryPolicy, workerId);
+                                                   CallbackHttpSender sender, AuditEventRepository audit, OperationalEvents events, RetryPolicy retryPolicy, String workerId,
+                                                   io.messager.core.application.OfflineReplyRepository offlineTexts, SendMessageUseCase sendMessage,
+                                                   com.fasterxml.jackson.databind.ObjectMapper mapper) {
+        return new DeliverCallbackUseCase(deliveries, subscriptions, integrations, sender, audit, events, retryPolicy, workerId)
+            .withOfflineNotices(new io.messager.core.application.OfflineNoticeService(offlineTexts, sendMessage, mapper));
     }
 }

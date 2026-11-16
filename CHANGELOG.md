@@ -28,7 +28,17 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versionamen
 - **Vídeo no WhatsApp**: anexo `video/mp4` vai como vídeo que toca no chat (não como documento). Anexos até **16 MB** no
   total (era 10 MB).
 
+- **Quando a integração não responde, o pombo responde a pessoa** (texto por integração, `GET/PUT
+  /api/v1/integrations/{id}/offline-replies`, painel → Editar integração): na 1ª falha de entrega de uma mensagem recebida
+  (no máximo 1 vez a cada 10 min por contato) e quando desiste da entrega. Vazio = desligado. V17.
+- **Callback pausado sozinho volta sozinho**: a cada 2 min, callback pausado por falhas seguidas
+  (`AUTO_CONSECUTIVE_FAILURES`) recebe o evento de teste assinado; respondeu 2xx → retoma (`CALLBACK_AUTO_RESUMED`).
+  Pausa manual nunca é retomada.
+- **`message.sentAt` no callback v2**: quando a pessoa mandou, pelo relógio do WhatsApp (V17 `inbound_messages.sent_at`).
+
 ### Corrigido
+- **Mensagem mandada enquanto o sidecar estava fora se perdia**: o Baileys entrega essas mensagens como `append` e o
+  sidecar só aceitava `notify`. Agora aceita `append` de até 12 h (não minha, conversa individual).
 - **WhatsApp não enviava** (`failed to reach WhatsApp sidecar`): o `jackson-dataformat-xml` do SDK do Twilio fazia o
   RestClient mandar o corpo em **XML**, e o sidecar respondia 400. Agora o envio declara `application/json`.
 - **`last_error` com a causa:** agora diz a causa real (`WhatsApp sidecar answered HTTP 502: session … is not connected`),

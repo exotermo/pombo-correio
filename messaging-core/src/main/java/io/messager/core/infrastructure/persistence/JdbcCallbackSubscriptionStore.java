@@ -83,6 +83,12 @@ public class JdbcCallbackSubscriptionStore implements CallbackSubscriptionReposi
     }
 
     @Override
+    public List<CallbackSubscription> findPausedWithReason(String reason) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM messaging_core.callback_subscriptions WHERE status='PAUSED' AND paused_reason=? LIMIT 100",
+            this::map, reason);
+    }
+
+    @Override
     public void resume(TenantId tenantId, CallbackSubscriptionId id) {
         jdbc.update("UPDATE messaging_core.callback_subscriptions SET status='ACTIVE', paused_reason=NULL, paused_at=NULL, consecutive_failures=0, updated_at=now() WHERE id=? AND tenant_id=?",
             id.value(), tenantId.value());
