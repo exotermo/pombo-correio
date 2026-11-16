@@ -17,7 +17,7 @@ interface Session {
   phoneNumber: string | null;
 }
 
-const SESSIONS_ROOT = process.env.SESSIONS_DIR ?? path.join(process.cwd(), "sessions");
+export const SESSIONS_ROOT = process.env.SESSIONS_DIR ?? path.join(process.cwd(), "sessions");
 
 // One Baileys socket per channelIdentityId (== tenant's WhatsApp number) — Baileys supports
 // many concurrent sockets in one process, each with its own auth-state directory, which is
