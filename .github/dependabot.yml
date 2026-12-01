@@ -1,0 +1,44 @@
+# Dependabot: abre PRs de atualização de dependência e de GitHub Actions.
+# Cada PR é validado pelo CI (ci.yml / dashboard.yml) antes de você dar merge.
+version: 2
+updates:
+  # 1) As próprias GitHub Actions dos workflows (checkout, setup-node, trivy, etc.).
+  #    Pega release nova E move o pin de SHA junto, mantendo o hardening.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # 2) Dashboard (React/Vite) — npm.
+  - package-ecosystem: npm
+    directory: /dashboard
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      dash-minor-patch:
+        update-types: ["minor", "patch"]
+
+  # 3) WhatsApp sidecar — npm (é onde moram body-parser/sharp/qs/music-metadata).
+  - package-ecosystem: npm
+    directory: /whatsapp-sidecar
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      sidecar-minor-patch:
+        update-types: ["minor", "patch"]
+
+  # 4) messaging-core (Java) — Maven.
+  - package-ecosystem: maven
+    directory: /messaging-core
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      core-minor-patch:
+        update-types: ["minor", "patch"]
