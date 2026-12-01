@@ -7,7 +7,7 @@
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-validation</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-mail</artifactId></dependency>
-    <dependency><groupId>net.dv8tion</groupId><artifactId>JDA</artifactId><version>6.3.1</version></dependency>
+    <dependency><groupId>net.dv8tion</groupId><artifactId>JDA</artifactId><version>6.7.0</version></dependency>
     <dependency><groupId>com.twilio.sdk</groupId><artifactId>twilio</artifactId><version>12.1.1</version>
       <exclusions>
         <exclusion><groupId>org.json</groupId><artifactId>json</artifactId></exclusion>
@@ -29,7 +29,7 @@
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-oauth2-resource-server</artifactId></dependency>
     <dependency><groupId>com.nimbusds</groupId><artifactId>nimbus-jose-jwt</artifactId><version>9.47</version></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
-    <dependency><groupId>com.icegreen</groupId><artifactId>greenmail</artifactId><version>2.1.12</version><scope>test</scope></dependency>
+    <dependency><groupId>com.icegreen</groupId><artifactId>greenmail</artifactId><version>2.1.15</version><scope>test</scope></dependency>
     <dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-test</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-testcontainers</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.testcontainers</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
@@ -55,7 +55,7 @@
     <profile>
       <id>sbom</id>
       <build><plugins><plugin>
-        <groupId>org.cyclonedx</groupId><artifactId>cyclonedx-maven-plugin</artifactId><version>2.9.1</version>
+        <groupId>org.cyclonedx</groupId><artifactId>cyclonedx-maven-plugin</artifactId><version>2.9.3</version>
         <executions><execution><phase>package</phase><goals><goal>makeAggregateBom</goal></goals></execution></executions>
         <configuration><outputFormat>json</outputFormat><outputName>bom</outputName><projectType>application</projectType></configuration>
       </plugin></plugins></build>
