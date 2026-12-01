@@ -8,6 +8,7 @@ import makeWASocket, {
 } from "baileys";
 import { onConnectionChange, onInboundMessage } from "./coreWebhook.js";
 import { aceitarUpsert, baixarImagem, parseInboundMessage, resolverLid } from "./inboundFilter.js";
+import { esperaReconexaoMs } from "./reconnect.js";
 
 export type SessionStatus = "PENDING_PAIRING" | "CONNECTED" | "DISCONNECTED";
 
@@ -24,6 +25,8 @@ export const SESSIONS_ROOT = process.env.SESSIONS_DIR ?? path.join(process.cwd()
 // many concurrent sockets in one process, each with its own auth-state directory, which is
 // what makes this sidecar multi-tenant without needing multiple processes.
 const sessions = new Map<string, Session>();
+// Quedas seguidas por canal, para a espera crescente da reconexão; zera quando a sessão abre.
+const quedasSeguidas = new Map<string, number>();
 
 export async function startSession(channelIdentityId: string): Promise<void> {
   if (sessions.has(channelIdentityId)) return;
@@ -42,6 +45,7 @@ export async function startSession(channelIdentityId: string): Promise<void> {
     }
     if (update.connection === "open") {
       session.status = "CONNECTED";
+      quedasSeguidas.delete(channelIdentityId);
       session.qrDataUrl = null;
       session.phoneNumber = state.creds.me?.phoneNumber ?? state.creds.me?.id ?? null;
       await onConnectionChange(channelIdentityId, "CONNECTED", session.phoneNumber);
@@ -51,8 +55,21 @@ export async function startSession(channelIdentityId: string): Promise<void> {
       session.status = "DISCONNECTED";
       await onConnectionChange(channelIdentityId, "DISCONNECTED", session.phoneNumber);
       if (statusCode !== DisconnectReason.loggedOut) {
-        sessions.delete(channelIdentityId);
-        await startSession(channelIdentityId);
+        const queda = (quedasSeguidas.get(channelIdentityId) ?? 0) + 1;
+        quedasSeguidas.set(channelIdentityId, queda);
+        const espera = esperaReconexaoMs(queda);
+        // só o código e o id do canal: nunca JID, número ou texto (igual ao resto do sidecar)
+        console.warn(`whatsapp session ${channelIdentityId} closed statusCode=${statusCode ?? "n/a"} fall=${queda} retry in ${espera}ms`);
+        // a sessão fica no mapa como DISCONNECTED enquanto espera (o status segue respondendo, em vez de 404)
+        setTimeout(() => {
+          sessions.delete(channelIdentityId);
+          void startSession(channelIdentityId).catch((err: unknown) => {
+            console.error(`whatsapp session ${channelIdentityId} restart failed: ${err instanceof Error ? err.message : "unknown"}`);
+          });
+        }, espera);
+      } else {
+        quedasSeguidas.delete(channelIdentityId);
+        console.warn(`whatsapp session ${channelIdentityId} logged out (statusCode=${statusCode}): needs a new pairing`);
       }
     }
   });

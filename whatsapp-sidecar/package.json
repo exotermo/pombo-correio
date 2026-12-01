@@ -10,7 +10,7 @@
     "test": "tsc -p tsconfig.json && node --test dist/*.test.js"
   },
   "dependencies": {
-    "baileys": "^7.0.0-rc14",
+    "baileys": "^7.0.0",
     "express": "^4.21.2",
     "qrcode": "^1.5.4"
   },
