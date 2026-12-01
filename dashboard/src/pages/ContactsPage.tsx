@@ -17,10 +17,10 @@ export function ContactsPage() {
   const [groups, setGroups] = useState<ContactGroup[]>([]);
   const [memberOf, setMemberOf] = useState<string[]>([]);
   const allScopes: ContactScope[] = ["AUTOMATION_INBOUND", "AUTOMATION_OUTBOUND", "BROADCAST"];
-  const [newChannel, setNewChannel] = useState<"WHATSAPP" | "EMAIL" | "SMS">("WHATSAPP");
+  const [newChannel, setNewChannel] = useState<"WHATSAPP" | "EMAIL" | "SMS" | "DISCORD">("WHATSAPP");
   const [newId, setNewId] = useState("");
   const [adding, setAdding] = useState(false);
-  const newWarning = newChannel === "EMAIL" ? null : phoneWarning(newId, newChannel);
+  const newWarning = newChannel === "EMAIL" || newChannel === "DISCORD" ? null : phoneWarning(newId, newChannel);
 
   async function addContact(event: React.FormEvent) {
     event.preventDefault();
@@ -113,15 +113,16 @@ export function ContactsPage() {
       {canManage && (
         <form className="inline-form" onSubmit={addContact} aria-label="Adicionar contato">
           <label>Canal
-            <select value={newChannel} onChange={(event) => setNewChannel(event.target.value as "WHATSAPP" | "EMAIL" | "SMS")}>
+            <select value={newChannel} onChange={(event) => setNewChannel(event.target.value as "WHATSAPP" | "EMAIL" | "SMS" | "DISCORD")}>
               <option value="WHATSAPP">WhatsApp</option>
               <option value="EMAIL">E-mail</option>
               <option value="SMS">SMS</option>
+              <option value="DISCORD">Discord</option>
             </select>
           </label>
-          <label>{newChannel === "EMAIL" ? "Endereço" : "Número (com DDI, ex.: 5541999999999)"}
+          <label>{newChannel === "EMAIL" ? "Endereço" : newChannel === "DISCORD" ? "ID do canal de texto (Discord)" : "Número (com DDI, ex.: 5541999999999)"}
             <input value={newId} onChange={(event) => setNewId(event.target.value)} maxLength={255}
-              placeholder={newChannel === "EMAIL" ? "pessoa@empresa.com" : newChannel === "SMS" ? "+5541999999999" : "5541999999999"}
+              placeholder={newChannel === "EMAIL" ? "pessoa@empresa.com" : newChannel === "DISCORD" ? "223456789012345678" : newChannel === "SMS" ? "+5541999999999" : "5541999999999"}
               aria-describedby="novo-contato-aviso" />
           </label>
           <button type="submit" disabled={adding || !newId.trim()}>{adding ? "Adicionando..." : "Adicionar contato"}</button>
