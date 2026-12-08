@@ -477,3 +477,7 @@ com Postgres descartável e API Telegram simulada; ainda não foi testada com to
 - Uma queda entre persistir inbound e enfileirar callback pode deixar uma mensagem sem callback.
 - Não há endpoint de exclusão de `ChannelIdentity`. Para sobras `PENDING_PAIRING`/`DISCONNECTED`,
   use um procedimento SQL aprovado que remova as referências relacionadas; nunca apague canal ativo.
+
+### Cloudflare Access para callback (opcional)
+
+Configure `MESSAGING_CALLBACK_CF_URL`, `MESSAGING_CALLBACK_CF_CLIENT_ID` e `MESSAGING_CALLBACK_CF_CLIENT_SECRET` juntos, em segredo. Os cabeçalhos de service token são enviados apenas para a URL HTTPS exata configurada; os demais webhooks mantêm o comportamento anterior. A assinatura HMAC continua obrigatória no receptor. A variável de URL não cria ou valida a rota de túnel; teste com um destinatário controlado antes da operação.
