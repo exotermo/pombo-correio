@@ -10,7 +10,12 @@ public interface CallbackHttpSender {
     Result send(Request request);
 
     record Request(String url, String secret, String payload, String webhookId, int attempt, long timestampSeconds,
-                   String requestId, int contractVersion, String eventType) { }
+                   String requestId, int contractVersion, String eventType, java.util.UUID callbackId) {
+        public Request(String url, String secret, String payload, String webhookId, int attempt, long timestampSeconds,
+                       String requestId, int contractVersion, String eventType) {
+            this(url,secret,payload,webhookId,attempt,timestampSeconds,requestId,contractVersion,eventType,null);
+        }
+    }
 
     int MAX_REPLY_BODY = 4096;
 

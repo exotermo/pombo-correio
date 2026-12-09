@@ -62,7 +62,7 @@ public class DeliverCallbackUseCase {
         MDC.put("tenant_id", subscription.tenantId().value().toString());
         try {
             var result = sender.send(new CallbackHttpSender.Request(subscription.url(), subscription.secret(), delivery.payload(), delivery.id().value().toString(),
-                attemptNo, started.getEpochSecond(), requestId, subscription.contractVersion(), delivery.eventType()));
+                attemptNo, started.getEpochSecond(), requestId, subscription.contractVersion(), delivery.eventType(), subscription.id().value()));
             deliveries.recordAttempt(new CallbackDeliveryRepository.Attempt(UUID.randomUUID(), delivery.id().value(), attemptNo, started, result.durationMs(), "SUCCESS", result.statusCode(), null, requestId));
             deliveries.markDone(jobId, result.statusCode());
             subscriptions.recordSuccess(subscription.id());

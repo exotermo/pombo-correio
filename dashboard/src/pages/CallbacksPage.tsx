@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { callbackAction, listCallbacks, registerCallback, retryCallback, testCallback, updateCallback, type CallbackSubscription } from "../api/client";
+import { callbackAction, listCallbacks, registerCallback, retryCallback, testCallback, updateCallback, setCallbackCloudflareAccess, deleteCallbackCloudflareAccess, type CallbackSubscription } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { friendlyError } from "../lib/errors";
 import { formatDateTime, relativeTime } from "../lib/format";
@@ -25,6 +25,7 @@ export function CallbacksPage() {
   const [secret, setSecret] = useState<Secret>(null);
   const [rotate, setRotate] = useState<CallbackSubscription | null>(null);
   const [upgrade, setUpgrade] = useState<CallbackSubscription | null>(null);
+  const [access, setAccess] = useState<CallbackSubscription | null>(null);
   const [showGuide, setShowGuide] = useState(false);
   const list = useResource(() => listCallbacks(token!, { status, page, size: PAGE_SIZE }), [token, status, page]);
 
@@ -58,12 +59,14 @@ export function CallbacksPage() {
             {item.status === "ACTIVE" ? <button onClick={() => void act(item, "pause")}>Pausar</button> : <button onClick={() => void act(item, "resume")}>Retomar</button>}
             <button onClick={() => void act(item, "test")} disabled={item.status !== "ACTIVE"}>Testar</button>
             {(item.deadDeliveries ?? 0) > 0 && <button onClick={() => void act(item, "retry")}>Reenviar falhas</button>}
+            <button onClick={() => setAccess(item)}>Cloudflare Access</button>
             <button onClick={() => setRotate(item)}>Rotacionar secret</button></> : <span className="muted">somente leitura</span>}</td>
         </tr>)}</tbody></table></div>}
     <Pagination page={page} size={PAGE_SIZE} total={list.data?.total ?? 0} onPage={setPage} loading={list.loading} />
 
     {creating && <CreateWebhook onClose={() => setCreating(false)} onCreated={(created) => { setCreating(false); list.reload();
       setSecret({ title: "Secret de assinatura do webhook", lines: [{ label: "id", value: created.id }, { label: "secret (HMAC-SHA256)", value: created.secret ?? "" }] }); }} />}
+    {access && <AccessDialog item={access} onClose={() => setAccess(null)} onSaved={() => { setAccess(null); setNotice("Configuração Cloudflare atualizada."); }} />}
     <SecretDialog secret={secret} onClose={() => setSecret(null)} />
     <ConfirmDialog open={rotate !== null} title="Rotacionar secret do webhook?" danger confirmLabel="Rotacionar"
       message={<p>Entregas geradas a partir de agora serão assinadas com o novo secret. Atualize o receptor logo após copiar o novo valor, ou ele rejeitará as assinaturas.</p>}
@@ -107,6 +110,35 @@ function CreateWebhook({ onClose, onCreated }: { onClose: () => void; onCreated:
         <option value={2}>v2 — assinatura com timestamp (recomendado)</option><option value={1}>v1 — legado (assina só o corpo)</option></select></label>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="dialog-actions"><button type="button" onClick={onClose}>Cancelar</button><button className="primary" disabled={busy || !url}>{busy ? "Registrando…" : "Registrar"}</button></div>
+    </form>
+  </Dialog>;
+}
+
+function AccessDialog({ item, onClose, onSaved }: { item: CallbackSubscription; onClose: () => void; onSaved: () => void }) {
+  const { token } = useAuth();
+  const [clientId, setClientId] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function save(event: FormEvent) {
+    event.preventDefault(); if (!token) return;
+    setBusy(true); setError(null);
+    try { await setCallbackCloudflareAccess(token, item.id, clientId, clientSecret); onSaved(); }
+    catch (cause) { setError(friendlyError(cause)); } finally { setBusy(false); }
+  }
+  async function remove() {
+    if (!token || !window.confirm("Remover as credenciais Cloudflare deste webhook?")) return;
+    setBusy(true); setError(null);
+    try { await deleteCallbackCloudflareAccess(token, item.id); onSaved(); }
+    catch (cause) { setError(friendlyError(cause)); } finally { setBusy(false); }
+  }
+  return <Dialog open title="Cloudflare Access (opcional)" onClose={onClose}>
+    <form onSubmit={(event) => void save(event)}>
+      <p>Credenciais ficam vinculadas à URL atual. Se a URL mudar, configure novamente. Os valores não serão exibidos após salvar.</p>
+      <label>Client ID<input required maxLength={512} autoComplete="off" value={clientId} onChange={(event) => setClientId(event.target.value)} /></label>
+      <label>Client Secret<input required type="password" maxLength={512} autoComplete="new-password" value={clientSecret} onChange={(event) => setClientSecret(event.target.value)} /></label>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="dialog-actions"><button type="button" disabled={busy} onClick={() => void remove()}>Remover credenciais</button><button type="button" onClick={onClose}>Cancelar</button><button className="primary" disabled={busy || !clientId || !clientSecret}>Salvar</button></div>
     </form>
   </Dialog>;
 }

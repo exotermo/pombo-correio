@@ -274,6 +274,12 @@ export interface DeliveryAttempt { attempt: number; startedAt: string; durationM
 export function registerCallback(token: string, url: string, extra: { description?: string; integrationId?: string; contractVersion?: 1 | 2 } = {}): Promise<CallbackSubscription> {
   return request<CallbackSubscription>("/api/v1/callbacks", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ url, ...extra }) }, token);
 }
+export function setCallbackCloudflareAccess(token: string, id: string, clientId: string, clientSecret: string): Promise<void> {
+  return request<void>(`/api/v1/callbacks/${id}/cloudflare-access`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ clientId, clientSecret }) }, token);
+}
+export function deleteCallbackCloudflareAccess(token: string, id: string): Promise<void> {
+  return request<void>(`/api/v1/callbacks/${id}/cloudflare-access`, { method: "DELETE" }, token);
+}
 export function listCallbacks(token: string, params: Record<string, QueryValue> = {}): Promise<Page<CallbackSubscription>> { return requestPage<CallbackSubscription>(`/api/v1/callbacks${buildQuery({ size: 50, ...params })}`, token); }
 export function updateCallback(token: string, id: string, input: { url?: string; description?: string; contractVersion?: 1 | 2 }): Promise<CallbackSubscription> { return request<CallbackSubscription>(`/api/v1/callbacks/${id}`, { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify(input) }, token); }
 export function callbackAction(token: string, id: string, action: "pause" | "resume" | "rotate-secret"): Promise<CallbackSubscription> { return request<CallbackSubscription>(`/api/v1/callbacks/${id}/${action}`, { method: "POST" }, token); }

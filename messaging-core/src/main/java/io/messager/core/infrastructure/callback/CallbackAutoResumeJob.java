@@ -58,7 +58,7 @@ public class CallbackAutoResumeJob {
             body.put("requestId", "auto-resume");
             body.put("sentAt", Instant.now().toString());
             var r = sender.send(new CallbackHttpSender.Request(s.url(), s.secret(), mapper.writeValueAsString(body),
-                "auto-resume-" + UUID.randomUUID(), 1, Instant.now().getEpochSecond(), "auto-resume", s.contractVersion(), (String) body.get("eventType")));
+                "auto-resume-" + UUID.randomUUID(), 1, Instant.now().getEpochSecond(), "auto-resume", s.contractVersion(), (String) body.get("eventType"), s.id().value()));
             return r.statusCode() / 100 == 2;
         } catch (Exception e) {
             return false;    // still down: try again on the next round

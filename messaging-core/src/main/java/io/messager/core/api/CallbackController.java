@@ -42,9 +42,10 @@ public class CallbackController {
     private final CallbackUseCase useCase;
     private final CallbackSubscriptionRepository subscriptions;
     private final CallbackDeliveryRepository deliveries;
+    private final io.messager.core.infrastructure.callback.CallbackAccessStore accessStore;
 
-    public CallbackController(CallbackUseCase useCase, CallbackSubscriptionRepository subscriptions, CallbackDeliveryRepository deliveries) {
-        this.useCase = useCase; this.subscriptions = subscriptions; this.deliveries = deliveries;
+    public CallbackController(CallbackUseCase useCase, CallbackSubscriptionRepository subscriptions, CallbackDeliveryRepository deliveries, io.messager.core.infrastructure.callback.CallbackAccessStore accessStore) {
+        this.useCase = useCase; this.subscriptions = subscriptions; this.deliveries = deliveries; this.accessStore = accessStore;
     }
 
     // The secret is returned only here (and on rotate), once — afterwards it is only used to sign deliveries.
@@ -60,6 +61,26 @@ public class CallbackController {
     public CallbackResponse register(@Valid @RequestBody RegisterCallbackRequest request, @AuthenticationPrincipal Jwt jwt) {
         CallbackSubscription created = useCase.register(TokenClaims.tenant(jwt), request.url(), request.description(), request.integrationId(), request.contractVersion(), TokenClaims.actor(jwt));
         return CallbackResponse.from(created, true, null);
+    }
+
+    @PutMapping("/{id}/cloudflare-access")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setAccess(@PathVariable UUID id, @Valid @RequestBody AccessRequest request, @AuthenticationPrincipal Jwt jwt) {
+        var subscription=useCase.require(TokenClaims.tenant(jwt), new CallbackSubscriptionId(id));
+        try { accessStore.put(id, subscription.url(), request.clientId(), request.clientSecret()); }
+        catch (IllegalArgumentException ex) { throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "invalid_access_credentials", "Cloudflare Access requires an HTTPS destination and valid credentials"); }
+        catch (IllegalStateException ex) { throw new ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "credential_key_unavailable", "Credential encryption is not configured"); }
+    }
+
+    @DeleteMapping("/{id}/cloudflare-access")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteAccess(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        useCase.require(TokenClaims.tenant(jwt), new CallbackSubscriptionId(id));
+        accessStore.remove(id);
+    }
+
+    public record AccessRequest(@NotBlank @Size(max=512) String clientId, @NotBlank @Size(max=512) String clientSecret) {
+        @Override public String toString() { return "AccessRequest[redacted]"; }
     }
 
     @GetMapping

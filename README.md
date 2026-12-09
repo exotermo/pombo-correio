@@ -478,6 +478,6 @@ com Postgres descartável e API Telegram simulada; ainda não foi testada com to
 - Não há endpoint de exclusão de `ChannelIdentity`. Para sobras `PENDING_PAIRING`/`DISCONNECTED`,
   use um procedimento SQL aprovado que remova as referências relacionadas; nunca apague canal ativo.
 
-### Cloudflare Access para callback (opcional)
+### Cloudflare Access por webhook
 
-Configure `MESSAGING_CALLBACK_CF_URL`, `MESSAGING_CALLBACK_CF_CLIENT_ID` e `MESSAGING_CALLBACK_CF_CLIENT_SECRET` juntos, em segredo. Os cabeçalhos de service token são enviados apenas para a URL HTTPS exata configurada; os demais webhooks mantêm o comportamento anterior. A assinatura HMAC continua obrigatória no receptor. A variável de URL não cria ou valida a rota de túnel; teste com um destinatário controlado antes da operação.
+No painel **Webhooks**, depois de criar o webhook, abra **Cloudflare Access** para cadastrar ou remover um service token opcional. A API `PUT /api/v1/callbacks/{id}/cloudflare-access` recebe `clientId` e `clientSecret`; `DELETE` remove. Ambas exigem permissão de gerenciamento e pertencimento ao tenant. Os campos são cifrados com `MESSAGING_CHANNEL_CREDENTIAL_KEY`, não retornam em consultas e não são registrados em logs. Uma URL HTTPS é obrigatória. As credenciais ficam vinculadas à URL no momento do cadastro; se a URL mudar, a entrega falha até serem atualizadas ou removidas. O token de assinatura HMAC é independente. Preserve um backup seguro da chave de cifragem: perdê-la torna os segredos irrecuperáveis.

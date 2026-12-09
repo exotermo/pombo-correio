@@ -24,18 +24,15 @@ public class RestClientCallbackHttpSender implements CallbackHttpSender {
     private final HttpClient client;
     private final Duration requestTimeout;
     private final WebhookUrlPolicy urlPolicy;
-    private final CallbackCloudflareAccess cloudflare;
+    private final CallbackAccessStore accessStore;
 
     public RestClientCallbackHttpSender(@Value("${messaging.webhooks.connect-timeout-ms:5000}") long connectTimeoutMs,
                                         @Value("${messaging.webhooks.request-timeout-ms:10000}") long requestTimeoutMs,
-                                        WebhookUrlPolicy urlPolicy,
-                                        @Value("${MESSAGING_CALLBACK_CF_URL:}") String accessUrl,
-                                        @Value("${MESSAGING_CALLBACK_CF_CLIENT_ID:}") String accessId,
-                                        @Value("${MESSAGING_CALLBACK_CF_CLIENT_SECRET:}") String accessSecret) {
+                                        WebhookUrlPolicy urlPolicy, CallbackAccessStore accessStore) {
         this.client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(Duration.ofMillis(connectTimeoutMs)).build();
         this.requestTimeout = Duration.ofMillis(requestTimeoutMs);
         this.urlPolicy = urlPolicy;
-        this.cloudflare = new CallbackCloudflareAccess(accessUrl, accessId, accessSecret);
+        this.accessStore = accessStore;
     }
 
     @Override
@@ -55,7 +52,7 @@ public class RestClientCallbackHttpSender implements CallbackHttpSender {
                 .header("X-Webhook-Event", request.eventType())
                 .header("X-Signature", WebhookSignature.sign(request.secret(), request.timestampSeconds(), request.payload(), request.contractVersion()))
                 .POST(HttpRequest.BodyPublishers.ofString(request.payload()));
-            cloudflare.addHeaders(uri, builder);
+            accessStore.addHeaders(request.callbackId(), uri, builder);
             boolean mayReply = request.contractVersion() >= 2 && "MESSAGE_RECEIVED".equals(request.eventType());
             HttpResponse<java.io.InputStream> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
             int status = response.statusCode();
