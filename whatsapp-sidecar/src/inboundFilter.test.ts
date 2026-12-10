@@ -115,3 +115,17 @@ test("sentAt vem do messageTimestamp do WhatsApp", () => {
   assert.equal(parsed?.sentAt, "2025-11-11T12:00:00.000Z");
   assert.equal(timestampMs({ toString: () => "1762862400" }), 1_762_862_400_000);
 });
+
+test("self approvals require the paired account, own chat and exact command", () => {
+  const self = { id: "5511888888888:2@s.whatsapp.net", lid: "12345:2@lid" };
+  const command = "APROVAR 110a4a45-a2db-47c4-a817-58d73039dbcd";
+  const msg = (peer: string, text: string) => makeMessage({key:{fromMe:true,remoteJid:peer,id:"self-1"},message:{conversation:text}});
+  for (const peer of ["5511888888888@s.whatsapp.net", "12345@lid"]) {
+    assert.equal(parseInboundMessage(msg(peer,command),self)?.from,"5511888888888");
+    assert.equal(parseInboundMessage(msg(peer,command)),null);
+    assert.equal(parseInboundMessage(msg(peer,"Responda "+command),self),null);
+  }
+  for (const peer of ["5511999999999@s.whatsapp.net","999@lid","123@g.us"]) {
+    assert.equal(parseInboundMessage(msg(peer,command),self),null);
+  }
+});

@@ -7,7 +7,7 @@ import makeWASocket, {
   type WASocket,
 } from "baileys";
 import { onConnectionChange, onInboundMessage } from "./coreWebhook.js";
-import { aceitarUpsert, baixarImagem, parseInboundMessage, resolverLid } from "./inboundFilter.js";
+import { approvalCommand, aceitarUpsert, baixarImagem, parseInboundMessage, resolverLid } from "./inboundFilter.js";
 import { esperaReconexaoMs } from "./reconnect.js";
 
 export type SessionStatus = "PENDING_PAIRING" | "CONNECTED" | "DISCONNECTED";
@@ -77,7 +77,7 @@ export async function startSession(channelIdentityId: string): Promise<void> {
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     for (const message of messages) {
       if (!aceitarUpsert(type, message)) continue;   // "append" recente = chegou enquanto o sidecar estava fora
-      const parsed = parseInboundMessage(message);
+      const parsed = parseInboundMessage(message, process.env.WHATSAPP_SELF_APPROVAL_CHANNEL_ID === channelIdentityId ? sock.user ?? undefined : undefined);
       if (!parsed) continue;
       const from = await resolverLid(parsed.from, (lid) => sock.signalRepository.lidMapping.getPNForLID(lid));
       const attachments = await baixarImagem(parsed, () => downloadMediaMessage(message, "buffer", {}), channelIdentityId);
@@ -112,6 +112,8 @@ export async function sendMessage(channelIdentityId: string, to: string, text: s
   if (!session || session.status !== "CONNECTED") {
     throw new Error(`session ${channelIdentityId} is not connected`);
   }
+  if (process.env.WHATSAPP_SELF_APPROVAL_CHANNEL_ID === channelIdentityId && approvalCommand(text))
+    throw new Error("approval commands are reserved for the operator on this channel");
   const jid = to.includes("@") ? to : `${to}@s.whatsapp.net`;
   if (attachments.length === 0) {
     const result = await session.sock.sendMessage(jid, { text });
@@ -142,6 +144,8 @@ export function sentKey(to: string, externalMessageId: string) {
 export async function editMessage(channelIdentityId: string, to: string, externalMessageId: string, text: string): Promise<void> {
   const session = sessions.get(channelIdentityId);
   if (!session || session.status !== "CONNECTED") throw new Error(`session ${channelIdentityId} is not connected`);
+  if (process.env.WHATSAPP_SELF_APPROVAL_CHANNEL_ID === channelIdentityId && approvalCommand(text))
+    throw new Error("approval commands are reserved for the operator on this channel");
   const { jid, key } = sentKey(to, externalMessageId);
   await session.sock.sendMessage(jid, { text, edit: key });
 }

@@ -55,6 +55,7 @@ services:
     environment:
       PORT: "8091"
       CORE_INTERNAL_BASE_URL: http://messaging-core:8090
+      WHATSAPP_SELF_APPROVAL_CHANNEL_ID: ${WHATSAPP_SELF_APPROVAL_CHANNEL_ID:-}
       SIDECAR_INTERNAL_TOKEN: ${SIDECAR_INTERNAL_TOKEN:?set SIDECAR_INTERNAL_TOKEN in .env}
     volumes:
       - whatsapp_sessions:/app/sessions

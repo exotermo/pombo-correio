@@ -40,8 +40,22 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 // without a real Baileys socket. Deliberately conservative for this slice: only plain
 // individual-chat text messages and photos (jpeg/png/webp, caption as text) are forwarded — no other media, no groups,
 // no status updates — until there's an explicit decision to support them.
-export function parseInboundMessage(message: WAMessage): InboundEvent | null {
-  if (message.key.fromMe) return null;
+export function approvalCommand(text: string): boolean {
+  return /^(?:APROVAR|REJEITAR) [a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(text) && !/\s$/.test(text);
+}
+
+export function parseInboundMessage(message: WAMessage, self?: { id: string; lid?: string }): InboundEvent | null {
+  if (message.key.fromMe) {
+    const phone = digitosDoJid(self?.id);
+    const peer = message.key.remoteJid;
+    const command = message.message?.conversation ?? message.message?.extendedTextMessage?.text;
+    if (!phone || !peer || !command || !approvalCommand(command)) return null;
+    const sameLid = self?.lid && peer.endsWith("@lid") &&
+      peer.replace(/:\d+@lid$/, "@lid") === self.lid.replace(/:\d+@lid$/, "@lid");
+    if (digitosDoJid(peer) !== phone && !sameLid) return null;
+    if (!message.key.id) return null;
+    return { externalMessageId: message.key.id, from: phone, text: command };
+  }
 
   const remoteJid = message.key.remoteJid;
   if (!remoteJid) return null;
