@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
-import { createApp } from "./app.js";
+import { createApp, type AppOps } from "./app.js";
 
-async function withServer(internalToken: string, run: (baseUrl: string) => Promise<void>): Promise<void> {
-  const server = createApp(internalToken).listen(0);
+async function withServer(internalToken: string, run: (baseUrl: string) => Promise<void>, ops?: AppOps): Promise<void> {
+  const server = createApp(internalToken, ops).listen(0);
   try {
     await new Promise<void>((resolve) => server.once("listening", resolve));
     const { port } = server.address() as AddressInfo;
@@ -84,4 +84,37 @@ test("edit/delete exigem token, destino e id válido; sessão inexistente = 502 
     const del = await fetch(`${baseUrl}/sessions/${SESSAO}/messages/ABC123/delete`, { method: "POST", headers: h, body: JSON.stringify({ to: "5541" }) });
     assert.equal(del.status, 502);
   });
+});
+
+const CANAL = "2310a024-1920-4100-a854-9485e7ab8520";
+
+test("repair route rejects a missing token", async () => {
+  await withServer("secret-token", async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/sessions/${CANAL}/repair`, { method: "POST" });
+    assert.equal(response.status, 401);
+  });
+});
+
+test("repair route passes the expected number and answers 202", async () => {
+  const chamadas: unknown[][] = [];
+  const ops: AppOps = { repairSession: async (...args) => { chamadas.push(args); return { logout: "done" }; } };
+  await withServer("secret-token", async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/sessions/${CANAL}/repair`, {
+      method: "POST",
+      headers: { "X-Internal-Token": "secret-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ expectedPhoneNumber: "5541999999999" }),
+    });
+    assert.equal(response.status, 202);
+    assert.deepEqual(await response.json(), { repairing: true, logout: "done" });
+  }, ops);
+  assert.deepEqual(chamadas, [[CANAL, "5541999999999"]]);
+});
+
+test("repair route refuses an id that is not a channel id and reports a repair in progress", async () => {
+  const ops: AppOps = { repairSession: async () => { throw new Error("repair already in progress"); } };
+  await withServer("secret-token", async (baseUrl) => {
+    const headers = { "X-Internal-Token": "secret-token" };
+    assert.equal((await fetch(`${baseUrl}/sessions/nao-e-uuid/repair`, { method: "POST", headers })).status, 400);
+    assert.equal((await fetch(`${baseUrl}/sessions/${CANAL}/repair`, { method: "POST", headers })).status, 409);
+  }, ops);
 });

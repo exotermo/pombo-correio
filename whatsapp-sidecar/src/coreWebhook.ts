@@ -18,8 +18,20 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function postToCore(path: string, body: unknown, logId: string): Promise<void> {
-  if (!CORE_BASE_URL) return;
+/** Outcome of a delivery to the core: ok = 2xx; duplicate = the core already had this message (inbound only). */
+export interface ResultadoCore { ok: boolean; duplicate: boolean }
+
+async function lerDuplicado(response: Response): Promise<boolean> {
+  try {
+    const body = await response.json() as { duplicate?: unknown };
+    return body?.duplicate === true;
+  } catch {
+    return false; // empty or non-JSON body: not a duplicate as far as we know
+  }
+}
+
+async function postToCore(path: string, body: unknown, logId: string): Promise<ResultadoCore> {
+  if (!CORE_BASE_URL) return { ok: false, duplicate: false };
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
@@ -31,7 +43,7 @@ async function postToCore(path: string, body: unknown, logId: string): Promise<v
         },
         body: JSON.stringify(body),
       });
-      if (response.ok) return;
+      if (response.ok) return { ok: true, duplicate: await lerDuplicado(response) };
       console.error(`coreWebhook: ${path} [${logId}] attempt ${attempt}/${MAX_ATTEMPTS} returned HTTP ${response.status}`);
     } catch (error) {
       const reason = error instanceof Error ? error.message : "unknown error";
@@ -42,15 +54,16 @@ async function postToCore(path: string, body: unknown, logId: string): Promise<v
     }
   }
   console.error(`coreWebhook: ${path} [${logId}] giving up after ${MAX_ATTEMPTS} attempts — event dropped`);
+  return { ok: false, duplicate: false };
 }
 
-export function onConnectionChange(channelIdentityId: string, status: "CONNECTED" | "DISCONNECTED", phoneNumber: string | null): Promise<void> {
-  return postToCore("/internal/whatsapp/connection-events", { channelIdentityId, status, phoneNumber }, channelIdentityId);
+export async function onConnectionChange(channelIdentityId: string, status: "CONNECTED" | "DISCONNECTED", phoneNumber: string | null): Promise<void> {
+  await postToCore("/internal/whatsapp/connection-events", { channelIdentityId, status, phoneNumber }, channelIdentityId);
 }
 
 export interface InboundAttachmentPayload { filename: string; contentType: string; contentBase64: string }
 
 export function onInboundMessage(channelIdentityId: string,
-                                 message: { externalMessageId: string; from: string; text: string; attachments?: InboundAttachmentPayload[]; sentAt?: string }): Promise<void> {
+                                 message: { externalMessageId: string; from: string; text: string; attachments?: InboundAttachmentPayload[]; sentAt?: string }): Promise<ResultadoCore> {
   return postToCore("/internal/whatsapp/inbound-messages", { channelIdentityId, ...message }, `${channelIdentityId}/${message.externalMessageId}`);
 }

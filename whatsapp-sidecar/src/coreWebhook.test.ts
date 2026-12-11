@@ -52,3 +52,24 @@ test("does not retry on the first successful attempt", async () => {
   );
   assert.equal(calls, 1);
 });
+
+test("reports ok and duplicate from the core answer", async () => {
+  const fresh = await withMockedFetch(
+    (async () => new Response(JSON.stringify({ duplicate: false }), { status: 202 })) as typeof fetch,
+    () => onInboundMessage("chan-1", { externalMessageId: "m4", from: "5511888888888", text: "oi" }),
+  );
+  assert.deepEqual(fresh, { ok: true, duplicate: false });
+  const again = await withMockedFetch(
+    (async () => new Response(JSON.stringify({ duplicate: true }), { status: 202 })) as typeof fetch,
+    () => onInboundMessage("chan-1", { externalMessageId: "m4", from: "5511888888888", text: "oi" }),
+  );
+  assert.deepEqual(again, { ok: true, duplicate: true });
+});
+
+test("reports failure after the bounded retries", async () => {
+  const result = await withMockedFetch(
+    (async () => new Response(null, { status: 503 })) as typeof fetch,
+    () => onInboundMessage("chan-1", { externalMessageId: "m5", from: "5511888888888", text: "oi" }),
+  );
+  assert.deepEqual(result, { ok: false, duplicate: false });
+});

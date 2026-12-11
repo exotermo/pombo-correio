@@ -1,5 +1,6 @@
 import express, { type Express } from "express";
-import { startSession, getStatus, sendMessage, editMessage, deleteMessage, type OutgoingAttachment } from "./sessionManager.js";
+import { startSession, getStatus, sendMessage, editMessage, deleteMessage, repairSession, type OutgoingAttachment } from "./sessionManager.js";
+import { CHANNEL_ID } from "./repair.js";
 
 // [{filename, mimetype, contentBase64}] → files; null when malformed. Absent = no files.
 export function parseAttachments(raw: unknown): OutgoingAttachment[] | null {
@@ -19,7 +20,9 @@ export function parseAttachments(raw: unknown): OutgoingAttachment[] | null {
 
 // Split out from index.ts so tests can build the app (and exercise its auth middleware)
 // without binding a real port or requiring a live Baileys session.
-export function createApp(internalToken: string): Express {
+export interface AppOps { repairSession: typeof repairSession }
+
+export function createApp(internalToken: string, ops: AppOps = { repairSession }): Express {
   const app = express();
   // files travel as base64 inside the JSON (the core caps attachments at 16 MB in total → ~22 MB of base64)
   app.use(express.json({ limit: "25mb" }));
@@ -47,6 +50,25 @@ export function createApp(internalToken: string): Express {
     } catch (error) {
       console.error(`failed to start session ${req.params.channelIdentityId}:`, error instanceof Error ? error.message : "unknown error");
       res.status(500).json({ error: "failed to start session" });
+    }
+  });
+
+  // Re-pair the SAME channel (operator clicked "Reparear" in the dashboard): unlinks the current device, keeps its
+  // credentials under .reparo and starts a session with a new QR. The id names a directory, so it must be a channel id.
+  app.post("/sessions/:channelIdentityId/repair", async (req, res) => {
+    const id = req.params.channelIdentityId;
+    const { expectedPhoneNumber } = req.body ?? {};
+    if (!CHANNEL_ID.test(id) || (expectedPhoneNumber !== undefined && expectedPhoneNumber !== null && typeof expectedPhoneNumber !== "string")) {
+      res.status(400).json({ error: "a channel id and an optional expectedPhoneNumber string are required" });
+      return;
+    }
+    try {
+      const { logout } = await ops.repairSession(id, expectedPhoneNumber ?? null);
+      res.status(202).json({ repairing: true, logout });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "unknown error";
+      console.error(`failed to repair session ${id}:`, message);
+      res.status(message.includes("already in progress") ? 409 : 500).json({ error: "failed to repair session" });
     }
   });
 
