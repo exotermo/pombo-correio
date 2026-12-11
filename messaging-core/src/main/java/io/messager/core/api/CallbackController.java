@@ -64,6 +64,7 @@ public class CallbackController {
     }
 
     @PutMapping("/{id}/cloudflare-access")
+    @Operation(summary = "Set Cloudflare Access credentials for a callback", description = "Stores a Cloudflare Access service token (clientId/clientSecret), encrypted at rest, sent with every delivery of this callback. HTTPS destinations only; the secret is never returned.")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void setAccess(@PathVariable UUID id, @Valid @RequestBody AccessRequest request, @AuthenticationPrincipal Jwt jwt) {
         var subscription=useCase.require(TokenClaims.tenant(jwt), new CallbackSubscriptionId(id));
@@ -73,6 +74,7 @@ public class CallbackController {
     }
 
     @DeleteMapping("/{id}/cloudflare-access")
+    @Operation(summary = "Remove Cloudflare Access credentials from a callback", description = "Deliveries of this callback stop sending the Cloudflare Access service token.")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteAccess(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
         useCase.require(TokenClaims.tenant(jwt), new CallbackSubscriptionId(id));
