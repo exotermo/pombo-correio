@@ -75,7 +75,25 @@ export async function startSession(channelIdentityId: string): Promise<void> {
     }
   });
 
+  const diagnoseSelf = process.env.WHATSAPP_SELF_APPROVAL_CHANNEL_ID === channelIdentityId;
+  if (diagnoseSelf) {
+    console.info("selfApprovalDiagnostic", JSON.stringify({ channelIdentityId, phase: "LISTENING" }));
+    sock.ev.on("messaging-history.set", ({ messages, isLatest }) => {
+      console.info("selfApprovalDiagnostic", JSON.stringify({ channelIdentityId, phase: "HISTORY", count: messages.length, isLatest }));
+    });
+    sock.ev.on("messages.update", (updates) => {
+      console.info("selfApprovalDiagnostic", JSON.stringify({ channelIdentityId, phase: "UPDATE", count: updates.length }));
+    });
+  }
+
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
+    if (diagnoseSelf) {
+      console.info("selfApprovalDiagnostic", JSON.stringify({
+        channelIdentityId, phase: "UPSERT", type, count: messages.length,
+        own: messages.filter(message => message.key.fromMe === true).length,
+        content: messages.filter(message => Boolean(message.message)).length
+      }));
+    }
     for (const message of messages) {
       const selfEnabled = process.env.WHATSAPP_SELF_APPROVAL_CHANNEL_ID === channelIdentityId;
       const self = selfEnabled ? sock.user ?? state.creds.me ?? undefined : undefined;
