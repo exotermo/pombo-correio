@@ -2,12 +2,13 @@ import path from "node:path";
 import QRCode from "qrcode";
 import makeWASocket, {
   downloadMediaMessage,
+  normalizeMessageContent,
   useMultiFileAuthState,
   DisconnectReason,
   type WASocket,
 } from "baileys";
 import { onConnectionChange, onInboundMessage } from "./coreWebhook.js";
-import { approvalCommand, aceitarUpsert, baixarImagem, parseInboundMessage, resolverLid } from "./inboundFilter.js";
+import { selfApprovalReason, approvalCommand, aceitarUpsert, baixarImagem, parseInboundMessage, resolverLid } from "./inboundFilter.js";
 import { esperaReconexaoMs } from "./reconnect.js";
 
 export type SessionStatus = "PENDING_PAIRING" | "CONNECTED" | "DISCONNECTED";
@@ -76,8 +77,15 @@ export async function startSession(channelIdentityId: string): Promise<void> {
 
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     for (const message of messages) {
+      const selfEnabled = process.env.WHATSAPP_SELF_APPROVAL_CHANNEL_ID === channelIdentityId;
+      const self = selfEnabled ? sock.user ?? state.creds.me ?? undefined : undefined;
+      if (selfEnabled && message.key.fromMe) {
+        message.message = normalizeMessageContent(message.message);
+        const reason = aceitarUpsert(type, message) ? selfApprovalReason(message, self) : "UPSERT_IGNORED";
+        console.info("selfApproval", JSON.stringify({ channelIdentityId, upsert: type, reason }));
+      }
       if (!aceitarUpsert(type, message)) continue;   // "append" recente = chegou enquanto o sidecar estava fora
-      const parsed = parseInboundMessage(message, process.env.WHATSAPP_SELF_APPROVAL_CHANNEL_ID === channelIdentityId ? sock.user ?? undefined : undefined);
+      const parsed = parseInboundMessage(message, self);
       if (!parsed) continue;
       const from = await resolverLid(parsed.from, (lid) => sock.signalRepository.lidMapping.getPNForLID(lid));
       const attachments = await baixarImagem(parsed, () => downloadMediaMessage(message, "buffer", {}), channelIdentityId);

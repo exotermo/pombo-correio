@@ -41,20 +41,28 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 // individual-chat text messages and photos (jpeg/png/webp, caption as text) are forwarded — no other media, no groups,
 // no status updates — until there's an explicit decision to support them.
 export function approvalCommand(text: string): boolean {
-  return /^(?:APROVAR|REJEITAR) [a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(text) && !/\s$/.test(text);
+  return /^(?:APROVAR|REJEITAR)\s+[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(text.trim());
+}
+
+export function selfApprovalReason(message: WAMessage, self?: { id: string; lid?: string }): string {
+  if (!self) return "SELF_ID_MISSING";
+  const phone = digitosDoJid(self.id);
+  if (!phone) return "SELF_PHONE_UNKNOWN";
+  const peer = message.key.remoteJid;
+  if (!peer) return "PEER_MISSING";
+  const sameLid = self.lid && peer.endsWith("@lid") &&
+    peer.replace(/:\d+@lid$/, "@lid") === self.lid.replace(/:\d+@lid$/, "@lid");
+  if (digitosDoJid(peer) !== phone && !sameLid) return "NOT_SELF_CHAT";
+  const text = message.message?.conversation ?? message.message?.extendedTextMessage?.text;
+  if (!text || !approvalCommand(text)) return "NOT_APPROVAL_COMMAND";
+  return message.key.id ? "ACCEPTED" : "MESSAGE_ID_MISSING";
 }
 
 export function parseInboundMessage(message: WAMessage, self?: { id: string; lid?: string }): InboundEvent | null {
   if (message.key.fromMe) {
-    const phone = digitosDoJid(self?.id);
-    const peer = message.key.remoteJid;
-    const command = message.message?.conversation ?? message.message?.extendedTextMessage?.text;
-    if (!phone || !peer || !command || !approvalCommand(command)) return null;
-    const sameLid = self?.lid && peer.endsWith("@lid") &&
-      peer.replace(/:\d+@lid$/, "@lid") === self.lid.replace(/:\d+@lid$/, "@lid");
-    if (digitosDoJid(peer) !== phone && !sameLid) return null;
-    if (!message.key.id) return null;
-    return { externalMessageId: message.key.id, from: phone, text: command };
+    if (selfApprovalReason(message, self) !== "ACCEPTED") return null;
+    const command = message.message?.conversation ?? message.message?.extendedTextMessage?.text ?? "";
+    return { externalMessageId: message.key.id!, from: digitosDoJid(self?.id)!, text: command.trim() };
   }
 
   const remoteJid = message.key.remoteJid;

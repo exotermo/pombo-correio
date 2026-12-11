@@ -129,3 +129,11 @@ test("self approvals require the paired account, own chat and exact command", ()
     assert.equal(parseInboundMessage(msg(peer,command),self),null);
   }
 });
+
+test("own approval tolerates surrounding whitespace and rejects additional prose", () => {
+  const self = {id:"5511888888888:2@s.whatsapp.net"};
+  const command = "APROVAR 110a4a45-a2db-47c4-a817-58d73039dbcd";
+  const message = (text: string) => makeMessage({key:{fromMe:true,remoteJid:"5511888888888@s.whatsapp.net",id:"own"},message:{conversation:text}});
+  assert.equal(parseInboundMessage(message("  "+command+"\n"),self)?.text,command);
+  assert.equal(parseInboundMessage(message(command+" confirmado"),self),null);
+});
