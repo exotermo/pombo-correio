@@ -273,8 +273,10 @@ recebida aciona LLM, ferramenta ou qualquer automação.** Essa integração é 
 
 - Só mensagens de texto simples (`conversation`/`extendedTextMessage.text`) — sem mídia.
 - Mensagens de grupo (`@g.us`) e de status (`status@broadcast`) são ignoradas de propósito.
-- Mensagens enviadas por você mesmo (`fromMe`, inclusive "Mensagem para você mesmo") são
-  ignoradas de propósito — não há como testar o fluxo de inbound sem um remetente externo real.
+- Mensagens enviadas por você mesmo (`fromMe`) são ignoradas, com uma exceção: no canal de
+  `WHATSAPP_SELF_APPROVAL_CHANNEL_ID`, os comandos `APROVAR`/`REJEITAR <uuid>` do chat próprio são aceitos e
+  respondidos ("Pombo recebeu…"), e `POMBO TESTE` responde "Pombo ouvindo". Sem resposta = o aparelho vinculado parou
+  de receber: use **Reparear (mesmo canal)** no painel. Ver [docs/integrations/whatsapp-chat-proprio.md](docs/integrations/whatsapp-chat-proprio.md).
 - Retry limitado no sidecar (3 tentativas, backoff linear ~0.5s/1s) para cada chamada ao
   `messaging-core` — cobre falhas transitórias (restart do core, blip de rede), não uma fila
   durável. Se as 3 tentativas falharem, o evento é logado (sanitizado) e descartado.

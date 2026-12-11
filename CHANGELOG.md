@@ -5,6 +5,24 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versionamen
 ## [Não lançado] — Mensagens ricas e contatos
 
 ### Adicionado
+- **Reparar o mesmo canal de WhatsApp** (`POST /api/v1/channels/{id}/repair`, `channels:manage`; botão
+  "Reparear (mesmo canal)" no painel). Serve para quando o aparelho vinculado para de receber.
+  - O sidecar desconecta o aparelho atual e guarda a sessão antiga em `sessions/.reparo` (3 por canal, modo 700).
+  - Mostra um QR novo no **mesmo UUID** e só aceita a mesma conta: outra conta é desconectada e gera `NUMBER_MISMATCH`.
+  - Auditoria `CHANNEL_REPAIR_REQUESTED`. Sem migração.
+  - Plano B no terminal: `scripts/whatsapp-reparar-terminal.cjs`.
+- **Resposta no chat próprio** (canal `WHATSAPP_SELF_APPROVAL_CHANNEL_ID`):
+  - cada `APROVAR`/`REJEITAR` recebe "✅ Pombo recebeu…" ou "ℹ️ já tinha recebido" ou "⚠️ não conseguiu registrar";
+  - `POMBO TESTE` recebe "🕊️ Pombo ouvindo — HH:MM" e não vai ao core;
+  - `WHATSAPP_SELF_APPROVAL_ACK=0` desliga;
+  - o status da sessão mostra `lastSelfMessageAt`.
+- `scripts/whatsapp-filtrar-log.py`: log do sidecar sem telefone, LID nem texto.
+
+### Alterado
+- Logs de diagnóstico do chat próprio (`selfApprovalDiagnostic`) só com `WHATSAPP_SELF_APPROVAL_DIAGNOSTIC=1`.
+  Mensagens de protocolo (sincronização de histórico) não geram mais linha `selfApproval`.
+- Eventos de um socket já substituído (reparo, reconexão) não mexem mais na sessão atual.
+
 - **Mensagens ricas** (V15): `POST /api/v1/messages` aceita `subject`, `html` e `attachments[]`
   (`{filename, contentType, contentBase64}`).
   - Limites: até 10 arquivos, 10 MB no total; tipos pdf/png/jpeg/csv.
