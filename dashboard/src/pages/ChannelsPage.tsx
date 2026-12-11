@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { phoneWarning } from "../lib/phone";
-import { cancelChannel, createChannel, getChannel, listChannels, type Channel, type ChannelType } from "../api/client";
+import { cancelChannel, createChannel, getChannel, listChannels, repairChannel, type Channel, type ChannelType } from "../api/client";
+import { canRepair, REPAIR_CONFIRMATION } from "../lib/channels";
 import { useAuth } from "../auth/AuthContext";
 import { can } from "../lib/permissions";
 
@@ -101,6 +102,17 @@ export function ChannelsPage() {
     finally { setBusy(false); }
   }
 
+  async function handleRepair(channel: Channel) {
+    if (!token || !canRepair(channel, canManage)) return;
+    if (!window.confirm(REPAIR_CONFIRMATION)) return;
+    setBusy(true); setError(null);
+    try {
+      showChannel(await repairChannel(token, channel.id));
+      await refresh();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível reparear o canal"); }
+    finally { setBusy(false); }
+  }
+
   function closeDetails() {
     if (pollRef.current !== null) window.clearInterval(pollRef.current);
     pollRef.current = null;
@@ -169,7 +181,8 @@ export function ChannelsPage() {
           <p>
             Status: <StatusBadge status={pairing.status} />
           </p>
-          {pairing.status === "PENDING_PAIRING" && pairing.qrCode && (
+          {/* during a pairing the status may blink to DISCONNECTED (WhatsApp restarts the connection right after the scan) */}
+          {pairing.status !== "CONNECTED" && pairing.channelType === "WHATSAPP" && pairing.qrCode && (
             <>
               <img src={pairing.qrCode} alt="QR code de pareamento" width={220} height={220} />
               <p className="muted">Escaneie no WhatsApp: Configurações → Aparelhos conectados.</p>
@@ -179,6 +192,11 @@ export function ChannelsPage() {
             <p>Conectado! Referência: {pairing.externalRef}</p>
           )}
           {pairing.webhookUrl && <p>Configure a URL de inbound no número Twilio: <code className="mono">{pairing.webhookUrl}</code></p>}
+          {canRepair(pairing, canManage) && (
+            <p className="muted">Se o Pombo não responder ao seu comando nem ao <code className="mono">POMBO TESTE</code> no WhatsApp, este aparelho
+              deixou de receber: repareie mantendo o mesmo canal.</p>
+          )}
+          {canRepair(pairing, canManage) && <button className="danger-button" onClick={() => void handleRepair(pairing)} disabled={busy}>Reparear (mesmo canal)</button>}
           {canManage && pairing.status === "PENDING_PAIRING" && <button className="danger-button" onClick={() => void handleCancel(pairing)} disabled={busy}>Cancelar criação</button>}
           <button onClick={closeDetails}>Fechar</button>
         </div>

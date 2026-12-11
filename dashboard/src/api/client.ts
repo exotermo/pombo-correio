@@ -160,6 +160,11 @@ export function cancelChannel(token: string, id: string): Promise<Channel> {
   return request<Channel>(`/api/v1/channels/${id}/cancel`, { method: "POST" }, token);
 }
 
+/** Re-pairs a WhatsApp channel in place (same id and history): the answer comes back in PENDING_PAIRING with a new QR. */
+export function repairChannel(token: string, id: string): Promise<Channel> {
+  return request<Channel>(`/api/v1/channels/${id}/repair`, { method: "POST" }, token);
+}
+
 export interface AuditEvent {
   id: string; action: string; resourceType: string; resourceId: string | null; actorId: string | null; details: string; createdAt: string;
   integrationId: string | null; result: "SUCCESS" | "FAILURE" | "DENIED"; requestId: string | null; ip: string | null; error: string | null;
