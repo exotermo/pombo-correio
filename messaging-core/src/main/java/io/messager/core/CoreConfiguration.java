@@ -38,6 +38,11 @@ public class CoreConfiguration {
     }
 
     @Bean
+    RepairChannelUseCase repairChannelUseCase(ChannelIdentityRepository channels, ChannelAdapterRegistry adapters, AuditEventRepository audit) {
+        return new RepairChannelUseCase(channels, adapters, audit);
+    }
+
+    @Bean
     IntegrationUseCase integrationUseCase(IntegrationRepository integrations, org.springframework.security.crypto.password.PasswordEncoder passwords, AuditEventRepository audit, OperationalEvents events) {
         return new IntegrationUseCase(integrations, passwords, audit, events);
     }

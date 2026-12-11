@@ -15,6 +15,14 @@ public interface ChannelAdapter {
 
     default String connectedExternalRef(ChannelIdentityId channelIdentityId) { return null; }
 
+    /**
+     * Re-pairs the same channel (WhatsApp only, today): unlinks the current device, keeps its session aside and starts a
+     * new pairing. expectedExternalRef is the account the channel had, so a different one is refused; null = no check.
+     */
+    default PairingInfo repairPairing(ChannelIdentityId channelIdentityId, String expectedExternalRef) {
+        throw new UnsupportedOperationException("repair not supported on " + channelType());
+    }
+
     // Sends a message through this channel's connected identity, returning the channel's own
     // id for the sent message (e.g. Baileys' message key) — used as OutboundMessage's
     // externalMessageId. Throws SendFailedException on any failure (channel not connected,

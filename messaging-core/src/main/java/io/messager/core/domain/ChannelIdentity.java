@@ -34,6 +34,12 @@ public record ChannelIdentity(ChannelIdentityId id, TenantId tenantId, ChannelTy
         return new ChannelIdentity(id, tenantId, channelType, externalRef, ChannelStatus.DISCONNECTED, createdAt, pairedAt, version);
     }
 
+    /** Same-channel re-pairing: back to PENDING_PAIRING, keeping the account it had (externalRef) and pairedAt. */
+    public ChannelIdentity repairing() {
+        if (status == ChannelStatus.CANCELED) throw new InvalidChannelTransitionException(status, ChannelStatus.PENDING_PAIRING);
+        return new ChannelIdentity(id, tenantId, channelType, externalRef, ChannelStatus.PENDING_PAIRING, createdAt, pairedAt, version);
+    }
+
     public ChannelIdentity canceled() {
         return new ChannelIdentity(id, tenantId, channelType, externalRef, ChannelStatus.CANCELED, createdAt, pairedAt, version);
     }

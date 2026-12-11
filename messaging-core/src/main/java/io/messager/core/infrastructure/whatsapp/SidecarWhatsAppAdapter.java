@@ -37,6 +37,14 @@ public class SidecarWhatsAppAdapter implements ChannelAdapter {
         client.post().uri("/sessions/{id}/start", id.value()).retrieve().toBodilessEntity();
         return pairingInfo(id);
     }
+    @Override public PairingInfo repairPairing(ChannelIdentityId id, String expectedExternalRef) {
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("expectedPhoneNumber", expectedExternalRef);
+        // explicit JSON: see sendMessage below (jackson-dataformat-xml would otherwise win)
+        client.post().uri("/sessions/{id}/repair", id.value()).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+            .body(body).retrieve().toBodilessEntity();
+        return pairingInfo(id);
+    }
     @Override public PairingInfo pairingInfo(ChannelIdentityId id) {
         Map<?, ?> status = client.get().uri("/sessions/{id}/status", id.value()).retrieve().body(Map.class);
         if (status == null) return null;

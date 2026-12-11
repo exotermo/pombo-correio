@@ -23,6 +23,11 @@ public class MockWhatsAppAdapter implements ChannelAdapter {
     }
 
     @Override
+    public PairingInfo repairPairing(ChannelIdentityId channelIdentityId, String expectedExternalRef) {
+        return new PairingInfo("mock-qr-repair-" + channelIdentityId.value(), null);
+    }
+
+    @Override
     public String sendMessage(ChannelIdentityId channelIdentityId, String to, String text) {
         return "mock-sent-" + java.util.UUID.randomUUID();
     }

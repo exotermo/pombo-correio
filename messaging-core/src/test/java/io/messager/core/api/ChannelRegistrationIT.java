@@ -91,6 +91,36 @@ class ChannelRegistrationIT {
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
     }
 
+    @Test
+    void repairKeepsTheSameChannelAndIsTenantScoped() {
+        String tokenA = bootstrapTenantAndGetToken("RepairA");
+        String tokenB = bootstrapTenantAndGetToken("RepairB");
+        HttpHeaders headersA = new HttpHeaders();
+        headersA.setBearerAuth(tokenA);
+        headersA.setContentType(MediaType.APPLICATION_JSON);
+        var created = restTemplate.exchange("/api/v1/channels", HttpMethod.POST,
+            new HttpEntity<>("{\"channelType\":\"WHATSAPP\"}", headersA), ChannelController.ChannelResponse.class).getBody();
+        assertNotNull(created);
+
+        var repaired = restTemplate.exchange("/api/v1/channels/" + created.id() + "/repair", HttpMethod.POST,
+            new HttpEntity<>(headersA), ChannelController.ChannelResponse.class);
+        assertEquals(HttpStatus.OK, repaired.getStatusCode());
+        assertEquals(created.id(), repaired.getBody().id());
+        assertEquals("PENDING_PAIRING", repaired.getBody().status());
+        assertTrue(repaired.getBody().qrCode().startsWith("mock-qr-repair-"));
+
+        HttpHeaders headersB = new HttpHeaders();
+        headersB.setBearerAuth(tokenB);
+        assertEquals(HttpStatus.NOT_FOUND, restTemplate.exchange("/api/v1/channels/" + created.id() + "/repair", HttpMethod.POST,
+            new HttpEntity<>(headersB), String.class).getStatusCode());
+
+        restTemplate.exchange("/api/v1/channels/" + created.id() + "/cancel", HttpMethod.POST, new HttpEntity<>(headersA), String.class);
+        var afterCancel = restTemplate.exchange("/api/v1/channels/" + created.id() + "/repair", HttpMethod.POST,
+            new HttpEntity<>(headersA), String.class);
+        assertEquals(HttpStatus.CONFLICT, afterCancel.getStatusCode());
+        assertTrue(afterCancel.getBody().contains("channel_canceled"));
+    }
+
     private String bootstrapTenantAndGetToken(String tenantName) {
         HttpHeaders adminHeaders = new HttpHeaders();
         adminHeaders.setContentType(MediaType.APPLICATION_JSON);

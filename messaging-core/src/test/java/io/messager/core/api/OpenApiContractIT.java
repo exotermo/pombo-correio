@@ -64,6 +64,7 @@ class OpenApiContractIT extends ApiIT {
             Map.entry("/api/v1/system/health", List.of("get")),
             Map.entry("/api/v1/channels", List.of("get", "post")),
             Map.entry("/api/v1/channels/{channelId}/cancel", List.of("post")),
+            Map.entry("/api/v1/channels/{channelId}/repair", List.of("post")),
             Map.entry("/api/v1/groups", List.of("get", "post")),
             Map.entry("/api/v1/printers", List.of("get", "post")),
             Map.entry("/oauth/token", List.of("post")));

@@ -4,6 +4,7 @@ import io.messager.core.application.ChannelIdentityRepository;
 import io.messager.core.application.ChannelAdapterRegistry;
 import io.messager.core.application.RegisterChannelUseCase;
 import io.messager.core.application.CancelChannelUseCase;
+import io.messager.core.application.RepairChannelUseCase;
 import io.messager.core.application.AuditEventRepository;
 import io.messager.core.domain.AuditEvent;
 import io.messager.core.domain.ChannelIdentity;
@@ -33,10 +34,11 @@ public class ChannelController {
     private final ChannelAdapterRegistry adapters;
     private final TwilioSmsAdapter sms;
     private final CancelChannelUseCase cancelChannel;
+    private final RepairChannelUseCase repairChannel;
     private final AuditEventRepository audit;
 
-    public ChannelController(RegisterChannelUseCase registerChannel, ChannelIdentityRepository channels, ChannelAdapterRegistry adapters,TwilioSmsAdapter sms, CancelChannelUseCase cancelChannel, AuditEventRepository audit) {
-        this.registerChannel = registerChannel; this.channels = channels; this.adapters = adapters; this.sms=sms; this.cancelChannel=cancelChannel; this.audit=audit;
+    public ChannelController(RegisterChannelUseCase registerChannel, ChannelIdentityRepository channels, ChannelAdapterRegistry adapters,TwilioSmsAdapter sms, CancelChannelUseCase cancelChannel, RepairChannelUseCase repairChannel, AuditEventRepository audit) {
+        this.registerChannel = registerChannel; this.channels = channels; this.adapters = adapters; this.sms=sms; this.cancelChannel=cancelChannel; this.repairChannel=repairChannel; this.audit=audit;
     }
 
     @PostMapping
@@ -72,6 +74,20 @@ public class ChannelController {
         String actor = jwt.getClaimAsString("sub");
         ChannelIdentity canceled = cancelChannel.cancel(tenantId, new ChannelIdentityId(channelId), actor == null ? "technical-token" : actor);
         return response(canceled, null);
+    }
+
+    @PostMapping("/{channelId}/repair")
+    @Operation(summary = "Re-pair a WhatsApp channel in place", description = "For a linked device that stopped receiving. Unlinks the current device, keeps its previous session aside and returns the channel in PENDING_PAIRING with a new QR. Channel id, contacts, messages, history and integrations are kept; only the same WhatsApp account is accepted back. Recorded in the audit trail.")
+    @ApiResponse(responseCode = "200", description = "Re-pairing started; poll GET /api/v1/channels/{id} for the QR and the CONNECTED status")
+    @ApiResponse(responseCode = "400", description = "repair_not_supported (not a WhatsApp channel)")
+    @ApiResponse(responseCode = "404", description = "Channel not found")
+    @ApiResponse(responseCode = "409", description = "channel_canceled")
+    @ApiResponse(responseCode = "502", description = "channel_external_unavailable (the WhatsApp sidecar did not complete it; nothing changed)")
+    public ChannelResponse repair(@PathVariable UUID channelId, @AuthenticationPrincipal Jwt jwt) {
+        TenantId tenantId = currentTenant(jwt);
+        String actor = jwt.getClaimAsString("sub");
+        var result = repairChannel.repair(tenantId, new ChannelIdentityId(channelId), actor == null ? "technical-token" : actor);
+        return response(result.channelIdentity(), result.pairingInfo());
     }
 
     @GetMapping

@@ -49,4 +49,21 @@ class ChannelIdentityTest {
         assertEquals(5L, ci.version());
         assertEquals(ChannelStatus.PENDING_PAIRING, ci.status());
     }
+
+    @Test
+    void repairingGoesBackToPendingPairingKeepingTheAccount() {
+        ChannelIdentity connected = ChannelIdentity.pendingPairing(TenantId.newId(), ChannelType.WHATSAPP).connected("5541999999999:12@s.whatsapp.net");
+        ChannelIdentity repairing = connected.repairing();
+        assertEquals(ChannelStatus.PENDING_PAIRING, repairing.status());
+        assertEquals(connected.id(), repairing.id());
+        assertEquals("5541999999999:12@s.whatsapp.net", repairing.externalRef());
+        assertEquals(connected.pairedAt(), repairing.pairedAt());
+        assertEquals(ChannelStatus.CONNECTED, repairing.connected("5541999999999:13@s.whatsapp.net").status());
+    }
+
+    @Test
+    void canceledChannelCannotBeRepaired() {
+        ChannelIdentity canceled = ChannelIdentity.pendingPairing(TenantId.newId(), ChannelType.WHATSAPP).canceled();
+        assertThrows(InvalidChannelTransitionException.class, canceled::repairing);
+    }
 }
