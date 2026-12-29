@@ -22,15 +22,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: "${{ env.JAVA_VERSION }}", cache: maven }
       # verify = unit tests (surefire) + integration tests (failsafe, Testcontainers) + migration checksum test + OpenAPI contract test
       - run: mvn -B verify
         working-directory: messaging-core
       - name: OpenAPI validation
         run: npx --yes @redocly/cli@1 lint messaging-core/target/openapi.json --skip-rule=no-empty-servers --skip-rule=security-defined --skip-rule=operation-4xx-response
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: backend-reports
@@ -43,7 +43,7 @@ jobs:
     name: Migration validation (append-only)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - run: ./scripts/validate-migrations.sh "origin/${{ github.base_ref || 'main' }}"
 
@@ -52,8 +52,8 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: whatsapp-sidecar } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: "24", cache: npm, cache-dependency-path: whatsapp-sidecar/package-lock.json }
       - run: npm ci
       - run: npm test
@@ -64,24 +64,24 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: read, security-events: write }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: "${{ env.JAVA_VERSION }}", cache: maven }
-      - uses: github/codeql-action/init@v3
+      - uses: github/codeql-action/init@v4
         with: { languages: "java-kotlin,javascript-typescript", queries: security-extended }
       - run: mvn -B -DskipTests package
         working-directory: messaging-core
-      - uses: github/codeql-action/analyze@v3
+      - uses: github/codeql-action/analyze@v4
       - name: Secret scan (gitleaks)
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
 
   dependency-scan:
     name: Dependency scanning
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Trivy (Maven + npm lockfiles)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -100,10 +100,10 @@ jobs:
       matrix:
         image: [messaging-core, whatsapp-sidecar]
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
       - name: Build ${{ matrix.image }}
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.image }}
           load: true
@@ -133,7 +133,7 @@ jobs:
           image: messager/${{ matrix.image }}:ci
           format: cyclonedx-json
           output-file: sbom-${{ matrix.image }}.cdx.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sbom-${{ matrix.image }}
           path: sbom-${{ matrix.image }}.cdx.json
@@ -144,7 +144,7 @@ jobs:
     needs: [docker]
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: ./scripts/smoke-test.sh
 
   upgrade:
@@ -153,14 +153,14 @@ jobs:
     if: ${{ vars.PREVIOUS_CORE_IMAGE != '' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: OLD_IMAGE="${{ vars.PREVIOUS_CORE_IMAGE }}" ./scripts/test-upgrade.sh
 
   backup-restore:
     name: Backup/restore drill
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: ./scripts/test-backup-restore.sh
 
   release:
@@ -170,10 +170,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: write, packages: write }
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
         with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - name: Push images (immutable version tag + sha)
         run: |
           for image in messaging-core whatsapp-sidecar; do
@@ -182,10 +182,10 @@ jobs:
               -t "ghcr.io/${GITHUB_REPOSITORY_OWNER}/messager-${image}:${GITHUB_REF_NAME}" \
               -t "ghcr.io/${GITHUB_REPOSITORY_OWNER}/messager-${image}:sha-${GITHUB_SHA::12}"
           done
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { pattern: sbom-*, merge-multiple: true }
       - name: GitHub release (notes from CHANGELOG.md)
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           body_path: CHANGELOG.md
           files: sbom-*.cdx.json
